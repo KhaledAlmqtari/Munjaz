@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+
+abstract final class AppColors {
+  // Light Mode Colors
+  static const Color lightBackground = Color(0xFFF6F0E6);
+  static const Color lightBgGradientStart = Color(0xFFF8F4EC);
+  static const Color lightBgGradientEnd = Color(0xFFEEE5D7);
+  static const Color lightCard = Color(0xFFFFFCF6);
+  static const Color lightSecondarySurface = Color(0xFFF0E8DC);
+  static const Color lightTextPrimary = Color(0xFF26231F);
+  static const Color lightTextSecondary = Color(0xFF756D63);
+  static const Color lightBorder = Color(0xFFE4D9CA);
+  static const Color lightCopper = Color(0xFFB86F45);
+
+  // Dark Mode Colors
+  static const Color darkBackground = Color(0xFF050505);
+  static const Color darkBgGradientStart = Color(0xFF050505);
+  static const Color darkBgGradientMid = Color(0xFF15110E);
+  static const Color darkBgGradientEnd = Color(0xFF1B1713);
+  static const Color darkCard = Color(0xFF111111);
+  static const Color darkSecondarySurface = Color(0xFF181614);
+  static const Color darkElevatedSurface = Color(0xFF211D19);
+  static const Color darkTextPrimary = Color(0xFFF5F0E8);
+  static const Color darkTextSecondary = Color(0xFFB8AEA2);
+  static const Color darkBorder = Color(0xFF302A24);
+  static const Color darkCopper = Color(0xFFE39A6B);
+
+  // Supporting Semantic Colors
+  static const Color oliveLight = Color(0xFF7A8060);
+  static const Color oliveDark = Color(0xFFA3AA80);
+
+  static const Color aiPurpleLight = Color(0xFF8565B5);
+  static const Color aiPurpleDark = Color(0xFFB69AE8);
+
+  static const Color infoBlueLight = Color(0xFF557FA6);
+  static const Color infoBlueDark = Color(0xFF8DB9E1);
+
+  static const Color successLight = Color(0xFF4F8A65);
+  static const Color successDark = Color(0xFF75B78A);
+
+  static const Color warningLight = Color(0xFFC58A3A);
+  static const Color warningDark = Color(0xFFE5B567);
+
+  static const Color errorLight = Color(0xFFC85D53);
+  static const Color errorDark = Color(0xFFF08B80);
+
+  // Convenient Primary & Semantic Aliases
+  static const Color primaryCopper = lightCopper;
+  static const Color warningAmber = warningLight;
+  static const Color errorRed = errorLight;
+  static const Color successGreen = successLight;
+  static const Color infoBlue = infoBlueLight;
+  static const Color oliveGreen = oliveLight;
+  static const Color aiPurple = aiPurpleLight;
+}
