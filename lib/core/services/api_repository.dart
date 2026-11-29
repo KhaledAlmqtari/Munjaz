@@ -43,6 +43,28 @@ class ApiRepository {
     return res.data;
   }
 
+  /// إرسال رمز OTP إلى البريد الإلكتروني
+  Future<Map<String, dynamic>> sendOtp(String email) async {
+    final res = await _client.post(ApiEndpoints.sendOtp, data: {'email': email});
+    return res.data;
+  }
+
+  /// التحقق من صحة رمز OTP
+  Future<Map<String, dynamic>> verifyOtp(String email, String otp) async {
+    final res = await _client.post(ApiEndpoints.verifyOtp, data: {'email': email, 'otp': otp});
+    return res.data;
+  }
+
+  /// إعادة ضبط كلمة المرور بعد التحقق من OTP
+  Future<Map<String, dynamic>> resetPasswordWithOtp(String email, String otp, String newPassword) async {
+    final res = await _client.post(ApiEndpoints.resetPasswordOtp, data: {
+      'email': email,
+      'otp': otp,
+      'new_password': newPassword,
+    });
+    return res.data;
+  }
+
   // --- Client Dashboard ---
   Future<Map<String, dynamic>> getClientDashboard() async {
     try {

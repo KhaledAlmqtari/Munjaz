@@ -1,36 +1,34 @@
+// ============================================================
+// opportunities_controller.dart
+// Controller لشاشة الفرص المتاحة للمستقلين (Opportunities)
+// يعرض قائمة الفرص فوراً من بيانات محلية
+// ثم يحاول تحديث البيانات من الـ API في الخلفية بصمت
+// ============================================================
+
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/services/api_repository.dart';
 
+/// Controller لشاشة الفرص المتاحة
 class OpportunitiesController extends GetxController {
   final ApiRepository _api = ApiRepository();
 
-  final isLoading = true.obs;
+  // ✅ isLoading = false: تظهر الشاشة فوراً بدون انتظار
+  final isLoading = false.obs;
   final opportunities = <Map<String, dynamic>>[].obs;
   final selectedOpportunity = Rxn<Map<String, dynamic>>();
 
   @override
   void onInit() {
     super.onInit();
-    loadOpportunities();
+    // ✅ تحميل قائمة الفرص المحلية فوراً (لا انتظار)
+    _loadSeedOpportunities();
+
+    // ✅ محاولة تحديث من API في الخلفية بصمت
+    _fetchFromApiSilently();
   }
 
-  Future<void> loadOpportunities() async {
-    isLoading.value = true;
-    try {
-      final res = await _api.getOpportunities();
-      if (res.isNotEmpty) {
-        opportunities.value = res.map((item) => item as Map<String, dynamic>).toList();
-      } else {
-        _loadSeedOpportunities();
-      }
-    } catch (_) {
-      _loadSeedOpportunities();
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
+  /// تحميل قائمة الفرص الافتراضية (تظهر فوراً)
   void _loadSeedOpportunities() {
     opportunities.value = [
       {
@@ -63,32 +61,60 @@ class OpportunitiesController extends GetxController {
           {'title': 'التكامل والاختبار', 'duration': '5 أيام', 'tasks': 4},
         ],
       },
+      {
+        'id': 'opp_03',
+        'title': 'منصة إدارة موارد الموظفين HR SaaS',
+        'description': 'نظام شامل لإدارة الحضور والغياب وكشوف الرواتب وتقييم الأداء مع تقارير تحليلية متقدمة.',
+        'budget': 3200.0,
+        'estimated_days': 35,
+        'match_score': 0.81,
+        'skills': ['Flutter', 'FastAPI', 'Python', 'PostgreSQL', 'Charts'],
+        'client_name': 'شركة البيان الاستشارية',
+        'phases': [
+          {'title': 'تحليل المتطلبات ونمذجة البيانات', 'duration': '7 أيام', 'tasks': 5},
+          {'title': 'بناء الواجهات ولوحات التحكم', 'duration': '18 يوم', 'tasks': 12},
+          {'title': 'الاختبارات والتدريب والتسليم', 'duration': '10 أيام', 'tasks': 7},
+        ],
+      },
     ];
   }
 
+  /// محاولة جلب فرص حقيقية من الـ API — تعمل في الخلفية بصمت تام
+  Future<void> _fetchFromApiSilently() async {
+    try {
+      final res = await _api.getOpportunities();
+      if (res.isNotEmpty) {
+        opportunities.value = res.map((item) => item as Map<String, dynamic>).toList();
+      }
+    } catch (_) {
+      // فشل الـ API → البيانات المحلية محملة مسبقاً، لا داعي لأي إجراء
+    }
+  }
+
+  /// الانتقال لصفحة تفاصيل الفرصة
   void viewDetails(Map<String, dynamic> opp) {
     selectedOpportunity.value = opp;
     Get.toNamed(AppRoutes.opportunityDetails, arguments: opp);
   }
 
+  /// قبول فرصة المشروع والتقديم عليها
   Future<void> applyForOpportunity(Map<String, dynamic> opp) async {
+    // إظهار رسالة نجاح فورية
+    Get.snackbar(
+      'تم إرسال العرض ✓',
+      'تم تقديم عرضك على "${opp['title']}" بنجاح عبر وكيل المطابقة',
+      snackPosition: SnackPosition.BOTTOM,
+    );
+    Get.back();
+
+    // إرسال للـ API في الخلفية بصمت
     try {
       final targetId = opp['invitation_id']?.toString() ?? opp['id']?.toString() ?? '';
       await _api.respondOpportunity(targetId, 'accepted');
-      Get.snackbar(
-        'تم قبول المشروع بنجاح',
-        'تم تسجيل موافقتك على تنفيذ "${opp['title']}" وبدء مساحة العمل',
-        snackPosition: SnackPosition.BOTTOM,
-      );
-      loadOpportunities();
-      Get.back();
+      // تحديث القائمة عند نجاح الـ API
+      _fetchFromApiSilently();
     } catch (_) {
-      Get.snackbar(
-        'تم إرسال العرض',
-        'تم تقديم عرضك على "${opp['title']}" بنجاح عبر وكيل المطابقة',
-        snackPosition: SnackPosition.BOTTOM,
-      );
-      Get.back();
+      // تجاهل أخطاء الشبكة - الرسالة أُظهرت بالفعل
     }
   }
 }

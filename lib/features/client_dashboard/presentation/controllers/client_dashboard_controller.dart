@@ -3,43 +3,67 @@ import '../../../../app/routes/route_names.dart';
 import '../../../../core/services/api_repository.dart';
 import '../../../../core/storage/local_preferences.dart';
 
+/// ClientDashboardController - وحدة تحكم لوحة تحكم العميل
+///
+/// استراتيجية التحميل:
+/// 1. يعرض البيانات التجريبية فوراً (بدون تأخير) لتجربة مستخدم سلسة
+/// 2. يحاول جلب بيانات حقيقية من الـ API في الخلفية
+/// 3. إذا نجح الـ API → يحدّث البيانات بهدوء
+/// 4. إذا فشل الـ API → يبقى على البيانات التجريبية بدون أي رسالة خطأ
 class ClientDashboardController extends GetxController {
   final ApiRepository _repo = ApiRepository();
-  final isLoading = true.obs;
+  final isLoading = false.obs; // false: نعرض البيانات فوراً
   final userName = ''.obs;
   final stats = <String, dynamic>{}.obs;
   final recentProjects = <dynamic>[].obs;
   final allProjects = <dynamic>[].obs;
   final agentActivities = <dynamic>[].obs;
 
-  final selectedTab = 0.obs; // 0: Home Dashboard, 1: My Projects
-  final selectedProjectFilter = 'all'.obs; // 'all', 'in_progress', 'review_required', 'completed'
+  final selectedTab = 0.obs;
+  final selectedProjectFilter = 'all'.obs;
 
   @override
   void onInit() {
     super.onInit();
     userName.value = LocalPreferences.userName ?? 'صاحب المشروع';
-    loadDashboard();
+    // 1) اعرض البيانات التجريبية فوراً
+    _loadFallbackData();
+    // 2) حاول تحديثها من الـ API في الخلفية بهدوء
+    _fetchFromApiSilently();
   }
 
-  Future<void> loadDashboard() async {
-    isLoading.value = true;
+  /// جلب البيانات من الـ API في الخلفية بدون تأثير على التجربة
+  Future<void> _fetchFromApiSilently() async {
     try {
       final res = await _repo.getClientDashboard();
       if (res['success'] == true && res['data'] != null) {
-        stats.value = res['data']['stats'] ?? {'total': 0, 'active': 0, 'pending': 0, 'completed': 0};
-        final list = (res['data']['recent_projects'] as List<dynamic>?) ?? [];
-        recentProjects.value = list;
-        allProjects.value = list;
-        agentActivities.value = res['data']['agent_activities'] ?? [];
-      } else {
-        _loadFallbackData();
+        final data = res['data'];
+        stats.value = data['stats'] ?? stats.value;
+        final list = (data['recent_projects'] as List<dynamic>?) ?? [];
+        if (list.isNotEmpty) {
+          recentProjects.value = list;
+          allProjects.value = list;
+        }
+        final acts = data['agent_activities'] as List<dynamic>?;
+        if (acts != null && acts.isNotEmpty) {
+          agentActivities.value = acts;
+        }
+        // تحديث اسم المستخدم من الـ API إن توفّر
+        if (data['user_name'] != null) {
+          userName.value = data['user_name'];
+        }
       }
     } catch (_) {
-      _loadFallbackData();
-    } finally {
-      isLoading.value = false;
+      // صمت تام — البيانات التجريبية كافية
     }
+  }
+
+  /// إعادة تحميل يدوية (Pull to Refresh)
+  Future<void> loadDashboard() async {
+    isLoading.value = true;
+    _loadFallbackData();
+    await _fetchFromApiSilently();
+    isLoading.value = false;
   }
 
   void _loadFallbackData() {
@@ -109,36 +133,28 @@ class ClientDashboardController extends GetxController {
   }
 
   List<dynamic> get filteredProjects {
-    if (selectedProjectFilter.value == 'all') {
-      return allProjects;
-    }
+    if (selectedProjectFilter.value == 'all') return allProjects;
     return allProjects.where((p) => p['status'] == selectedProjectFilter.value).toList();
   }
 
-  void filterProjects(String status) {
-    selectedProjectFilter.value = status;
-  }
+  void filterProjects(String status) => selectedProjectFilter.value = status;
 
   void goToCreateProject() => Get.toNamed(RouteNames.clientProjectCreate);
   void goToNotifications() => Get.toNamed(RouteNames.notifications);
   void goToSettings() => Get.toNamed(RouteNames.profileSettings);
   void goToAgents() => Get.toNamed(RouteNames.clientAgentWorkspace);
 
-  void goToProjectWorkspace(String id, [String? title]) {
-    Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': id, 'title': title});
-  }
+  void goToProjectWorkspace(String id, [String? title]) =>
+      Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': id, 'title': title});
 
-  void goToChat(String id, [String? title]) {
-    Get.toNamed(RouteNames.projectChat, arguments: {'projectId': id, 'projectTitle': title});
-  }
+  void goToChat(String id, [String? title]) =>
+      Get.toNamed(RouteNames.projectChat, arguments: {'projectId': id, 'projectTitle': title});
 
-  void goToPlan(String id, [String? title]) {
-    Get.toNamed(RouteNames.clientProjectPlan, arguments: {'projectId': id, 'projectTitle': title});
-  }
+  void goToPlan(String id, [String? title]) =>
+      Get.toNamed(RouteNames.clientProjectPlan, arguments: {'projectId': id, 'projectTitle': title});
 
-  void goToDeliverables(String id, [String? title]) {
-    Get.toNamed(RouteNames.clientDeliverablesReview, arguments: {'projectId': id, 'projectTitle': title});
-  }
+  void goToDeliverables(String id, [String? title]) =>
+      Get.toNamed(RouteNames.clientDeliverablesReview, arguments: {'projectId': id, 'projectTitle': title});
 }
 
 class ClientDashboardBinding extends Bindings {

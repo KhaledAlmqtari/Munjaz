@@ -1,3 +1,9 @@
+// ============================================================
+// project_plan_page.dart
+// صفحة عرض خطة المشروع والمراحل والمهام
+// تستخدم PlanPhaseModel المُعرَّف في planning_controller.dart
+// ============================================================
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
@@ -7,6 +13,7 @@ import '../../../../core/widgets/status_chip.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../controllers/planning_controller.dart';
 
+/// صفحة خطة المشروع التفصيلية مع المراحل والمهام
 class ProjectPlanPage extends GetView<ProjectPlanController> {
   const ProjectPlanPage({super.key});
 
@@ -26,6 +33,10 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
             return const LoadingView(message: 'جاري تحميل مراحل ومهام الخطة...');
           }
 
+          if (controller.phases.isEmpty) {
+            return const Center(child: Text('لا توجد مراحل في هذا المشروع حالياً.'));
+          }
+
           return Padding(
             padding: const EdgeInsets.all(20.0),
             child: Column(
@@ -36,7 +47,11 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
                   children: [
                     Text(
                       'خطة التنفيذ التفصيلية',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                      ),
                     ),
                     Text(
                       '${controller.phases.length} مراحل',
@@ -49,58 +64,94 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
                 Expanded(
                   child: ListView.separated(
                     itemCount: controller.phases.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 16),
+                    separatorBuilder: (_, __) => const SizedBox(height: 16),
                     itemBuilder: (ctx, idx) {
+                      // ✅ استخدام PlanPhaseModel مباشرة (وليس Map)
                       final phase = controller.phases[idx];
-                      final tasks = (phase['tasks'] as List<dynamic>?) ?? [];
 
                       return AppCard(
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // رأس المرحلة
                             Row(
                               children: [
                                 CircleAvatar(
                                   radius: 12,
-                                  backgroundColor: primaryCopper,
-                                  child: Text('${phase['order']}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  backgroundColor: phase.isCompleted ? AppColors.successGreen : primaryCopper,
+                                  child: phase.isCompleted
+                                      ? const Icon(Icons.check, color: Colors.white, size: 14)
+                                      : Text(
+                                          '${idx + 1}',
+                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                        ),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    phase['title'] ?? '',
-                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary),
+                                    phase.title,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                                    ),
                                   ),
                                 ),
-                                StatusChip(label: '${phase['estimated_days']} أيام', type: StatusChipType.olive),
+                                StatusChip(
+                                  label: '${phase.durationDays} أيام',
+                                  type: phase.isCompleted ? StatusChipType.success : StatusChipType.olive,
+                                ),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              phase['description'] ?? '',
-                              style: TextStyle(fontSize: 12.5, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary),
-                            ),
                             const Divider(height: 24),
-                            // Tasks
-                            ...tasks.map((t) => Padding(
+
+                            // قائمة المهام
+                            ...phase.tasks.map((task) => Padding(
                               padding: const EdgeInsets.only(bottom: 8.0),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(Icons.check_circle_outline, size: 16, color: primaryCopper),
+                                  Icon(
+                                    task.status == 'COMPLETED'
+                                        ? Icons.check_circle
+                                        : task.status == 'IN_PROGRESS'
+                                            ? Icons.play_circle_outline
+                                            : Icons.radio_button_unchecked,
+                                    size: 16,
+                                    color: task.status == 'COMPLETED'
+                                        ? AppColors.successGreen
+                                        : task.status == 'IN_PROGRESS'
+                                            ? primaryCopper
+                                            : Colors.grey,
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(t['title'] ?? '', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary)),
-                                        if (t['deliverable'] != null)
-                                          Text('المخرج: ${t['deliverable']}', style: TextStyle(fontSize: 11, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
+                                        Text(
+                                          task.title,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          'الأولوية: ${task.priority}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
-                                  Text('${t['estimated_hours']}h', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey)),
+                                  Text(
+                                    '${task.estimatedHours}h',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey),
+                                  ),
                                 ],
                               ),
                             )),

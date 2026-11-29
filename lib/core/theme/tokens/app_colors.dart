@@ -46,6 +46,7 @@ abstract final class AppColors {
 
   // Convenient Primary & Semantic Aliases
   static const Color primaryCopper = lightCopper;
+  static const Color primaryBlue = infoBlueLight;   // alias مستخدم في بعض الصفحات
   static const Color warningAmber = warningLight;
   static const Color errorRed = errorLight;
   static const Color successGreen = successLight;

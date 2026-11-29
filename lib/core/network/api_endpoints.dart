@@ -28,6 +28,9 @@ abstract final class ApiEndpoints {
   static const String register = '/auth/register';
   static const String recoverPassword = '/auth/recover-password';
   static const String resetPassword = '/auth/reset-password';
+  static const String sendOtp = '/auth/send-otp';          // إرسال رمز OTP للبريد
+  static const String verifyOtp = '/auth/verify-otp';      // التحقق من رمز OTP
+  static const String resetPasswordOtp = '/auth/reset-password-otp'; // إعادة ضبط بكلمة مرور جديدة
   static const String me = '/me';
   static const String updateProfile = '/me';
   static const String updatePassword = '/me/password';

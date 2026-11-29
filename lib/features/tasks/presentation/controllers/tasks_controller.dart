@@ -1,8 +1,13 @@
+// ============================================================
+// tasks_controller.dart
+// Controller لشاشة لوحة المهام (Task Board)
+// يعرض المهام فوراً من بيانات محلية — لا حاجة لـ API
+// ============================================================
+
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
-// ApiRepository not needed in this controller - tasks are locally managed
-// import '../../../../core/services/api_repository.dart';
 
+/// نموذج مهمة عمل في لوحة Kanban
 class TaskItem {
   final String id;
   final String title;
@@ -10,7 +15,7 @@ class TaskItem {
   final String phaseTitle;
   final int estimatedHours;
   final String priority;
-  String status; // TODO, IN_PROGRESS, IN_REVIEW, COMPLETED
+  String status; // TODO | IN_PROGRESS | IN_REVIEW | COMPLETED
 
   TaskItem({
     required this.id,
@@ -23,8 +28,10 @@ class TaskItem {
   });
 }
 
+/// Controller للتحكم في لوحة المهام Kanban
 class TasksController extends GetxController {
-  final isLoading = true.obs;
+  // ✅ isLoading = false: تظهر لوحة المهام فوراً بدون انتظار
+  final isLoading = false.obs;
   final selectedFilterStatus = 'ALL'.obs;
   final allTasks = <TaskItem>[].obs;
   final selectedTask = Rxn<TaskItem>();
@@ -32,12 +39,15 @@ class TasksController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadTasks();
+    // ✅ تحميل المهام فوراً من البيانات المحلية (لا انتظار)
+    _loadTasks();
   }
 
-  void loadTasks() {
-    isLoading.value = true;
-    // Real seeded tasks for active project
+  /// alias عام للصفحات التي تستدعي loadTasks مباشرة (مثل زر Refresh)
+  void loadTasks() => _loadTasks();
+
+  /// تحميل قائمة المهام الافتراضية (تظهر فوراً)
+  void _loadTasks() {
     allTasks.value = [
       TaskItem(
         id: 'tsk_01',
@@ -50,8 +60,8 @@ class TasksController extends GetxController {
       ),
       TaskItem(
         id: 'tsk_02',
-        title: 'تطوير واجهات المستخدم لشاشات المصادقة والتسجيل (01-06)',
-        description: 'بناء واجهات Splash, Onboarding, Login, Register, Recovery مع دعم الثيمين الفاتح والداكن.',
+        title: 'تطوير واجهات المستخدم لشاشات المصادقة والتسجيل',
+        description: 'بناء واجهات Splash وOnboarding وLogin وRegister وRecovery مع دعم الثيمين الفاتح والداكن.',
         phaseTitle: 'المرحلة 2: الواجهات الأمامية',
         estimatedHours: 16,
         priority: 'عالية',
@@ -85,25 +95,28 @@ class TasksController extends GetxController {
         status: 'TODO',
       ),
     ];
-    isLoading.value = false;
   }
 
+  // === فلاتر المهام حسب الحالة ===
   List<TaskItem> get todoTasks => allTasks.where((t) => t.status == 'TODO').toList();
   List<TaskItem> get inProgressTasks => allTasks.where((t) => t.status == 'IN_PROGRESS').toList();
   List<TaskItem> get inReviewTasks => allTasks.where((t) => t.status == 'IN_REVIEW').toList();
   List<TaskItem> get completedTasks => allTasks.where((t) => t.status == 'COMPLETED').toList();
 
+  /// تحديث حالة مهمة معينة
   void updateTaskStatus(TaskItem task, String newStatus) {
     task.status = newStatus;
-    allTasks.refresh();
-    Get.snackbar('تحديث الحالة', 'تم نقل المهمة إلى: $newStatus');
+    allTasks.refresh(); // إخطار GetX بالتغيير
+    Get.snackbar('تحديث الحالة ✓', 'تم نقل المهمة إلى: $newStatus');
   }
 
+  /// الانتقال لصفحة تفاصيل مهمة معينة
   void viewTaskDetails(TaskItem task) {
     selectedTask.value = task;
     Get.toNamed(AppRoutes.taskDetails, arguments: task);
   }
 
+  /// تسليم مخرج للمهمة ونقلها لمرحلة المراجعة
   void submitDeliverable({required String taskId, required String fileUrl, required String notes}) {
     final t = allTasks.firstWhereOrNull((item) => item.id == taskId);
     if (t != null) {
@@ -111,7 +124,7 @@ class TasksController extends GetxController {
       allTasks.refresh();
     }
     Get.back();
-    Get.snackbar('تم التسليم', 'تم رفع المخرج بنجاح وجاري فحصه آلياً عبر وكيل الجودة QA');
+    Get.snackbar('تم التسليم ✓', 'تم رفع المخرج بنجاح وجاري فحصه آلياً عبر وكيل الجودة QA');
   }
 }
 
