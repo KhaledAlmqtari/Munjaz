@@ -72,7 +72,16 @@ class ProjectWorkspacePage extends GetView<ProjectWorkspaceController> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('نسبة الإنجاز: ${controller.progressPercentage.value.toStringAsFixed(0)}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                          Text('المرحلة الحالية: ${controller.currentPhaseName.value}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'المرحلة الحالية: ${controller.currentPhaseName.value}',
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -139,7 +148,9 @@ class ProjectWorkspacePage extends GetView<ProjectWorkspaceController> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('مراحل ومخرجات العمل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    const Expanded(
+                      child: Text('مراحل ومخرجات العمل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    ),
                     Text('${controller.phases.length} مراحل', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                   ],
                 ),
@@ -149,9 +160,11 @@ class ProjectWorkspacePage extends GetView<ProjectWorkspaceController> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: AppCard(
-                      child: Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Theme(
+                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
                           tilePadding: EdgeInsets.zero,
                           title: Text(phase.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                           subtitle: Text('المدة: ${phase.durationDays} يوم • ${phase.tasks.length} مهام', style: const TextStyle(fontSize: 11, color: Colors.grey)),
@@ -176,8 +189,9 @@ class ProjectWorkspacePage extends GetView<ProjectWorkspaceController> {
                         ),
                       ),
                     ),
-                  );
-                }),
+                  ),
+                );
+              }),
               ],
             ),
           ),

@@ -61,27 +61,38 @@ class FreelancerDetailsPage extends GetView<FreelancerDetailsController> {
                     const SizedBox(height: 2),
                     Text(profile.title, style: TextStyle(fontSize: 13, color: Theme.of(context).textTheme.bodySmall?.color)),
                     const SizedBox(height: AppSpacing.sm),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 4,
                       children: [
-                        const Icon(Icons.star, size: 16, color: AppColors.warningAmber),
-                        const SizedBox(width: 4),
-                        Text('${profile.rating}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 4),
-                        Text('(${profile.completedProjects} مشروع ناجح)', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                        const SizedBox(width: AppSpacing.md),
-                        const Icon(Icons.schedule, size: 16, color: AppColors.infoBlue),
-                        const SizedBox(width: 4),
-                        Text('${profile.onTimeDeliveryRate}% التزام', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star, size: 16, color: AppColors.warningAmber),
+                            const SizedBox(width: 4),
+                            Text('${profile.rating}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            const SizedBox(width: 4),
+                            Text('(${profile.completedProjects} مشروع ناجح)', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.schedule, size: 16, color: AppColors.infoBlue),
+                            const SizedBox(width: 4),
+                            Text('${profile.onTimeDeliveryRate}% التزام', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
                       ],
                     ),
                     const Divider(height: 24),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _StatItem(label: 'سعر الساعة', value: '${profile.hourlyRate.toStringAsFixed(0)} \$'),
-                        _StatItem(label: 'سنوات الخبرة', value: '${profile.yearsOfExperience} سنوات'),
-                        _StatItem(label: 'جاهزية البدء', value: profile.availability ? 'فورية' : 'مشغول'),
+                        Expanded(child: _StatItem(label: 'سعر الساعة', value: '${profile.hourlyRate.toStringAsFixed(0)} \$')),
+                        Expanded(child: _StatItem(label: 'سنوات الخبرة', value: '${profile.yearsOfExperience} سنوات')),
+                        Expanded(child: _StatItem(label: 'جاهزية البدء', value: profile.availability ? 'فورية' : 'مشغول')),
                       ],
                     ),
                   ],

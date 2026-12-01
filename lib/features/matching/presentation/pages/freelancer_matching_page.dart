@@ -101,9 +101,13 @@ class FreelancerMatchingPage extends GetView<MatchingController> {
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      item.freelancerName,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                    Flexible(
+                                      child: Text(
+                                        item.freelancerName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                      ),
                                     ),
                                     const SizedBox(width: AppSpacing.xs),
                                     const Icon(Icons.verified, size: 16, color: AppColors.infoBlue),
@@ -112,15 +116,31 @@ class FreelancerMatchingPage extends GetView<MatchingController> {
                                 const SizedBox(height: 2),
                                 Text(
                                   item.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: Theme.of(context).textTheme.bodySmall?.color),
                                 ),
                                 const SizedBox(height: 4),
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    const Icon(Icons.star, size: 14, color: AppColors.warningAmber),
-                                    const SizedBox(width: 2),
-                                    Text('${item.rating} (18 مشروع)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                    const SizedBox(width: AppSpacing.md),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.star, size: 14, color: AppColors.warningAmber),
+                                        const SizedBox(width: 2),
+                                        Flexible(
+                                          child: Text(
+                                            '${item.rating} (18 مشروع)',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                     Text('${item.hourlyRate.toStringAsFixed(0)} \$/ساعة', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                                   ],
                                 ),
@@ -184,6 +204,49 @@ class FreelancerMatchingPage extends GetView<MatchingController> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // حالة توفر المستقل (قيد الخدمة / مشغول)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: item.isAvailable
+                              ? AppColors.successGreen.withAlpha(20)
+                              : AppColors.warningAmber.withAlpha(20),
+                          borderRadius: AppRadii.sm,
+                          border: Border.all(
+                            color: item.isAvailable
+                                ? AppColors.successGreen.withAlpha(80)
+                                : AppColors.warningAmber.withAlpha(80),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: item.isAvailable ? AppColors.successGreen : AppColors.warningAmber,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                item.isAvailable
+                                    ? 'قيد الخدمة • متاح للعمل الآن'
+                                    : 'خارج الخدمة حالياً • مشغول بمشروع آخر',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: item.isAvailable ? AppColors.successGreen : AppColors.warningAmber,
+                                ),
                               ),
                             ),
                           ],

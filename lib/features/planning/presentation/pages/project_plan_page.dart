@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/munjiz_bottom_nav_bar.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../controllers/planning_controller.dart';
@@ -27,6 +28,7 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
       appBar: AppBar(
         title: const Text('خطة المشروع والمراحل (Project Plan)'),
       ),
+      bottomNavigationBar: const MunjizBottomNavBar(),
       body: SafeArea(
         child: Obx(() {
           if (controller.isLoading.value) {
@@ -45,12 +47,14 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'خطة التنفيذ التفصيلية',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                    Expanded(
+                      child: Text(
+                        'خطة التنفيذ التفصيلية',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                        ),
                       ),
                     ),
                     Text(

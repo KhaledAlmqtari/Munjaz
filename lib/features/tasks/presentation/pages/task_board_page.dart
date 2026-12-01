@@ -120,13 +120,23 @@ class _TaskList extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.timer_outlined, size: 14, color: Colors.grey),
                         const SizedBox(width: 4),
                         Text('${task.estimatedHours} ساعة', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                       ],
                     ),
-                    Text(task.phaseTitle, style: const TextStyle(fontSize: 10, color: AppColors.primaryCopper)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        task.phaseTitle,
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, color: AppColors.primaryCopper),
+                      ),
+                    ),
                   ],
                 ),
                 const Divider(height: 16),

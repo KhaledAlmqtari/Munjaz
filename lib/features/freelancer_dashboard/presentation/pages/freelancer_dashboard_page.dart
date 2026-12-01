@@ -6,6 +6,7 @@ import '../../../../core/theme/tokens/app_radii.dart';
 import '../../../../core/theme/tokens/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/munjiz_bottom_nav_bar.dart';
 import '../../../../core/widgets/responsive_scaffold.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_chip.dart';
@@ -20,7 +21,7 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
     final primaryCopper = isDark ? AppColors.darkCopper : AppColors.lightCopper;
 
     return ResponsiveScaffold(
-      title: 'بوابة المستقل',
+      title: 'freelancer_portal'.tr,
       actions: [
         IconButton(
           icon: const Icon(Icons.analytics_outlined),
@@ -90,12 +91,11 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                     ),
                     const Divider(height: 24),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _StatColumn(label: 'المشاريع النشطة', value: '${controller.activeProjectsCount.value}', color: primaryCopper),
-                        _StatColumn(label: 'المشاريع المنجزة', value: '${controller.completedProjectsCount.value}', color: primaryCopper),
-                        _StatColumn(label: 'الالتزام بالموعد', value: '${controller.onTimeRate.value}%', color: primaryCopper),
-                        _StatColumn(label: 'الأرباح المحققة', value: '${controller.totalEarnings.value.toStringAsFixed(0)} \$', color: primaryCopper),
+                        Expanded(child: _StatColumn(label: 'stat_active'.tr, value: '${controller.activeProjectsCount.value}', color: primaryCopper)),
+                        Expanded(child: _StatColumn(label: 'stat_done'.tr, value: '${controller.completedProjectsCount.value}', color: primaryCopper)),
+                        Expanded(child: _StatColumn(label: 'stat_commitment'.tr, value: '${controller.onTimeRate.value}%', color: primaryCopper)),
+                        Expanded(child: _StatColumn(label: 'stat_earnings'.tr, value: '${controller.totalEarnings.value.toStringAsFixed(0)} \$', color: primaryCopper)),
                       ],
                     ),
                   ],
@@ -108,7 +108,7 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                 children: [
                   Expanded(
                     child: AppButton(
-                      text: 'فرص المشاريع',
+                      text: 'project_opportunities'.tr,
                       icon: Icons.search,
                       onPressed: controller.goToOpportunities,
                     ),
@@ -116,7 +116,7 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: AppButton(
-                      text: 'لوحة المهام (Kanban)',
+                      text: 'kanban_board'.tr,
                       icon: Icons.view_kanban_outlined,
                       type: ButtonType.secondary,
                       onPressed: controller.goToTasks,
@@ -152,14 +152,16 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('مشاريع قيد التنفيذ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const Expanded(
+                    child: Text('مشاريع قيد التنفيذ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
                   TextButton(onPressed: controller.goToTasks, child: const Text('عرض لوحة المهام')),
                 ],
               ),
               ...controller.activeProjects.map((p) {
-                final progress = (p['progress'] as int) / 100.0;
+                final progress = ((p['progress'] as num?) ?? 50).toDouble() / 100.0;
                 final pId = p['id']?.toString() ?? 'proj-1';
-                final pTitle = p['title'] ?? 'مشروع';
+                final pTitle = p['title']?.toString() ?? 'مشروع';
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -178,7 +180,7 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Text('العميل: ${p['client_name']}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text('العميل: ${p['client_name'] ?? 'صاحب المشروع'}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                         const SizedBox(height: AppSpacing.sm),
                         LinearProgressIndicator(
                           value: progress,
@@ -187,12 +189,17 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                           minHeight: 5,
                           borderRadius: BorderRadius.circular(3),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        const SizedBox(height: 6),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             Text('${p['progress']}% منجز', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                            Row(
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
                               children: [
                                 TextButton.icon(
                                   onPressed: () => controller.goToChat(pId, pTitle),
@@ -219,7 +226,9 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('دعوات وعروض العمل المباشرة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const Expanded(
+                    child: Text('دعوات وعروض العمل المباشرة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
                   TextButton(onPressed: controller.goToOpportunities, child: const Text('استكشاف المزيد')),
                 ],
               ),
@@ -259,7 +268,15 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('الميزانية: ${inv['budget'] ?? 1500} \$', style: TextStyle(fontWeight: FontWeight.bold, color: primaryCopper)),
+                              Expanded(
+                                child: Text(
+                                  'الميزانية: ${inv['budget'] ?? 1500} \$',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontWeight: FontWeight.bold, color: primaryCopper),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               ElevatedButton(
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: primaryCopper,
@@ -280,26 +297,7 @@ class FreelancerDashboardPage extends GetView<FreelancerDashboardController> {
           ),
         );
       }),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 0,
-        selectedItemColor: primaryCopper,
-        unselectedItemColor: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
-        backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.dashboard_rounded), label: 'الرئيسية'),
-          BottomNavigationBarItem(icon: Icon(Icons.explore_outlined), label: 'الفرص'),
-          BottomNavigationBarItem(icon: Icon(Icons.view_kanban_outlined), label: 'المهام'),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline_rounded), label: 'المحادثة'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), label: 'ملفي'),
-        ],
-        onTap: (index) {
-          if (index == 1) controller.goToOpportunities();
-          if (index == 2) controller.goToTasks();
-          if (index == 3) controller.goToChat('proj-1');
-          if (index == 4) controller.goToProfileSetup();
-        },
-      ),
+      bottomNavigationBar: const MunjizBottomNavBar(forcedIndex: 0),
     );
   }
 }

@@ -53,6 +53,7 @@ class AppButton extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: isDark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface,
             foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             elevation: 0,
             shape: const RoundedRectangleBorder(borderRadius: AppRadii.full),
           ),
@@ -75,6 +76,7 @@ class AppButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: customColor ?? primaryCopper,
           foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           elevation: 2,
           shadowColor: primaryCopper.withValues(alpha: 0.3),
           shape: const RoundedRectangleBorder(borderRadius: AppRadii.full),
@@ -102,13 +104,17 @@ class AppButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 18, color: textColor),
-          const SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: textColor,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+              ),
             ),
           ),
         ],
@@ -117,8 +123,11 @@ class AppButton extends StatelessWidget {
 
     return Text(
       text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
       style: TextStyle(
-        fontSize: 15,
+        fontSize: 14,
         fontWeight: FontWeight.w700,
         color: textColor,
       ),

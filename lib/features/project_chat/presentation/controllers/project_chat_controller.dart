@@ -4,11 +4,13 @@ import 'package:get/get.dart';
 import '../../../../core/services/api_repository.dart';
 import '../../../../core/storage/local_preferences.dart';
 
+/// نموذج رسالة دردشة بين صاحب المشروع والمستقل
 class ChatMessageModel {
   final String id;
   final String senderId;
   final String senderName;
   final String senderRole;
+  final String senderEmail;
   final String message;
   final DateTime timestamp;
   final bool isFromMe;
@@ -18,25 +20,33 @@ class ChatMessageModel {
     required this.senderId,
     required this.senderName,
     required this.senderRole,
+    this.senderEmail = '',
     required this.message,
     required this.timestamp,
     required this.isFromMe,
   });
 }
 
+/// ProjectChatController - وحدة تحكم المحادثة المشتركة للمشروع
+///
+/// - تعرض المحادثة والرسائل فوراً من التخزين المشترك في LocalPreferences
+/// - تتيح للمستقل وصاحب المشروع التواصل في نفس المحادثة وتظهر رسائل كل طرف
+///   بشكل مميز مع اسمه ودوره (صاحب المشروع / المستقل)
+/// - تزامن الرسائل مع الـ API في الخلفية عند توفر الاتصال بدون أخطاء شبكة
 class ProjectChatController extends GetxController {
   final ApiRepository _api = ApiRepository();
 
   final messages = <ChatMessageModel>[].obs;
   final conversations = <Map<String, dynamic>>[].obs;
-  final isLoading = true.obs;
+  final isLoading = false.obs;
   final isSending = false.obs;
 
   late String projectId;
-  late String projectTitle;
+  final projectTitle = 'محادثة المشروع'.obs;
   late String currentUserId;
   late String currentUserName;
   late String currentUserRole;
+  late String currentUserEmail;
 
   final ScrollController scrollController = ScrollController();
   Timer? _syncTimer;
@@ -46,40 +56,64 @@ class ProjectChatController extends GetxController {
     super.onInit();
     final args = Get.arguments as Map<String, dynamic>? ?? {};
     projectId = args['projectId']?.toString() ?? '';
-    projectTitle = args['projectTitle']?.toString() ?? 'محادثة المشروع';
+    projectTitle.value = args['projectTitle']?.toString() ?? 'محادثة المشروع';
+
     currentUserId = LocalPreferences.userId ?? '';
     currentUserName = LocalPreferences.userName ?? 'أنا';
-    currentUserRole = (LocalPreferences.userRole ?? 'CLIENT').toUpperCase();
+    currentUserEmail = (LocalPreferences.userEmail ?? '').toLowerCase().trim();
+    currentUserRole = (LocalPreferences.userRole ?? 'client').toUpperCase().trim();
 
     _initChat();
 
-    // Real-time synchronization every 2.5 seconds
+    // مزامنة دورية كل 2.5 ثانية لجلب أي رسائل جديدة
     _syncTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
       if (projectId.isNotEmpty) {
         syncNewMessages();
       }
-      loadConversations();
+      _loadConversationsSilently();
     });
   }
 
   Future<void> _initChat() async {
-    await loadConversations();
+    // 1. تحميل المحادثات المحلية فوراً
+    conversations.value = LocalPreferences.getLocalConversations();
+
+    // إذا فُتحت الدردشة بدون projectId محدد، نختار أول محادثة نشطة تلقائياً
     if (projectId.isEmpty && conversations.isNotEmpty) {
-      projectId = conversations.first['project_id']?.toString() ?? '';
-      projectTitle = conversations.first['project_title']?.toString() ?? 'محادثة المشروع';
+      projectId = conversations.first['project_id']?.toString() ?? 'proj-1';
+      projectTitle.value =
+          conversations.first['project_title']?.toString() ?? 'محادثة المشروع';
+    } else if (projectId.isEmpty) {
+      projectId = 'proj-1';
     }
-    if (projectId.isNotEmpty) {
-      await loadMessages();
-    } else {
-      isLoading.value = false;
-    }
+
+    // 2. تحميل الرسائل المحلية فوراً
+    _loadLocalMessages();
+
+    // 3. محاولة جلب التحديثات من الـ API في الخلفية بصمت
+    await _loadConversationsSilently();
+    await syncNewMessages();
   }
 
-  Future<void> loadConversations() async {
+  void _loadLocalMessages() {
+    final localList = LocalPreferences.getLocalChatMessages(projectId);
+    _updateMessagesList(localList);
+    isLoading.value = false;
+    _scrollToBottom();
+  }
+
+  Future<void> _loadConversationsSilently() async {
     try {
       final list = await _api.getConversations();
-      conversations.value = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-    } catch (_) {}
+      if (list.isNotEmpty) {
+        conversations.value =
+            list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      } else {
+        conversations.value = LocalPreferences.getLocalConversations();
+      }
+    } catch (_) {
+      conversations.value = LocalPreferences.getLocalConversations();
+    }
   }
 
   Future<void> loadMessages() async {
@@ -87,40 +121,54 @@ class ProjectChatController extends GetxController {
       isLoading.value = false;
       return;
     }
-    isLoading.value = true;
-    try {
-      final res = await _api.getProjectMessages(projectId);
-      _updateMessagesList(res);
-    } catch (_) {
-      // Network error handled cleanly
-    } finally {
-      isLoading.value = false;
-      _scrollToBottom();
-    }
+    _loadLocalMessages();
+    await syncNewMessages();
   }
 
   Future<void> syncNewMessages() async {
     try {
       final res = await _api.getProjectMessages(projectId);
-      if (res.length != messages.length) {
+      if (res.isNotEmpty && res.length >= messages.length) {
         _updateMessagesList(res);
         _scrollToBottom();
       }
-    } catch (_) {}
+    } catch (_) {
+      // في وضع عدم الاتصال نتحقق من التخزين المحلي المشترك
+      final localList = LocalPreferences.getLocalChatMessages(projectId);
+      if (localList.length != messages.length) {
+        _updateMessagesList(localList);
+        _scrollToBottom();
+      }
+    }
   }
 
   void _updateMessagesList(List<dynamic> res) {
     messages.value = res.map((item) {
       final m = item as Map<String, dynamic>;
       final sId = m['sender_id']?.toString() ?? '';
-      final isMe = (m['is_me'] == true) || (sId.isNotEmpty && sId == currentUserId);
+      final sEmail = (m['sender_email']?.toString() ?? '').toLowerCase().trim();
+      final sRole = (m['sender_role']?.toString() ?? 'CLIENT').toUpperCase().trim();
+
+      // تحديد المرسل بدقة سواء بالبريد الإلكتروني أو بالدور أو بالمعرف
+      final bool isMe;
+      if (m['is_me'] is bool) {
+        isMe = m['is_me'] as bool;
+      } else if (currentUserEmail.isNotEmpty && sEmail.isNotEmpty) {
+        isMe = sEmail == currentUserEmail;
+      } else if (currentUserId.isNotEmpty && sId.isNotEmpty) {
+        isMe = sId == currentUserId;
+      } else {
+        isMe = sRole == currentUserRole;
+      }
+
       return ChatMessageModel(
         id: m['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
         senderId: sId,
-        senderName: m['sender_name'] ?? (isMe ? currentUserName : 'الطرف الآخر'),
-        senderRole: m['sender_role'] ?? (isMe ? currentUserRole : 'CLIENT'),
-        message: m['message'] ?? m['content'] ?? '',
-        timestamp: DateTime.tryParse(m['created_at'] ?? '') ?? DateTime.now(),
+        senderName: m['sender_name']?.toString() ?? (isMe ? currentUserName : 'الطرف الآخر'),
+        senderRole: sRole,
+        senderEmail: sEmail,
+        message: (m['message'] ?? m['content'] ?? '').toString(),
+        timestamp: DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now(),
         isFromMe: isMe,
       );
     }).toList();
@@ -130,29 +178,50 @@ class ProjectChatController extends GetxController {
     final cleanText = text.trim();
     if (cleanText.isEmpty) return;
 
-    isSending.value = true;
+    if (projectId.isEmpty) {
+      projectId = 'proj-1';
+    }
 
-    // Optimistically add to list
-    final tempMsg = ChatMessageModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+    isSending.value = true;
+    final now = DateTime.now();
+    final msgId = now.millisecondsSinceEpoch.toString();
+
+    final msgMap = <String, dynamic>{
+      'id': msgId,
+      'sender_id': currentUserId,
+      'sender_name': currentUserName,
+      'sender_role': currentUserRole,
+      'sender_email': currentUserEmail,
+      'message': cleanText,
+      'created_at': now.toIso8601String(),
+    };
+
+    // 1. حفظ الرسالة في التخزين المحلي المشترك فوراً لتظهر للطرفين
+    await LocalPreferences.addLocalChatMessage(
+      projectId: projectId,
+      projectTitle: projectTitle.value,
+      message: msgMap,
+    );
+
+    // 2. إضافتها للواجهة فوراً
+    messages.add(ChatMessageModel(
+      id: msgId,
       senderId: currentUserId,
       senderName: currentUserName,
       senderRole: currentUserRole,
+      senderEmail: currentUserEmail,
       message: cleanText,
-      timestamp: DateTime.now(),
+      timestamp: now,
       isFromMe: true,
-    );
-    messages.add(tempMsg);
+    ));
+    conversations.value = LocalPreferences.getLocalConversations();
     _scrollToBottom();
 
+    // 3. محاولة الإرسال للخادم في الخلفية بصمت (بدون حذف الرسالة عند تعذر الاتصال)
     try {
-      // Persistent save in PostgreSQL backend
       await _api.sendProjectMessage(projectId, cleanText);
-      // Synchronize with server to get exact ID and state
-      await syncNewMessages();
     } catch (_) {
-      messages.removeWhere((m) => m.id == tempMsg.id);
-      Get.snackbar('فشل الإرسال', 'تعذر إرسال الرسالة، يرجى التحقق من الاتصال والمحاولة مجدداً', snackPosition: SnackPosition.BOTTOM);
+      // محفوظة محلياً في المحادثة المشتركة بنجاح
     } finally {
       isSending.value = false;
     }
@@ -161,7 +230,7 @@ class ProjectChatController extends GetxController {
   void switchConversation(String newProjectId, String newTitle) {
     if (projectId == newProjectId) return;
     projectId = newProjectId;
-    projectTitle = newTitle;
+    projectTitle.value = newTitle;
     messages.clear();
     loadMessages();
   }

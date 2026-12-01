@@ -81,8 +81,8 @@ class ProjectChatPage extends GetView<ProjectChatController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryCopper = isDark ? AppColors.darkCopper : AppColors.lightCopper;
 
-    return ResponsiveScaffold(
-      title: controller.projectTitle,
+    return Obx(() => ResponsiveScaffold(
+      title: controller.projectTitle.value,
       actions: [
         IconButton(
           icon: const Icon(Icons.forum_outlined),
@@ -179,7 +179,7 @@ class ProjectChatPage extends GetView<ProjectChatController> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -224,18 +224,17 @@ class _ChatMessageBubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!isMe)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  '${msg.senderName} (${msg.senderRole == 'CLIENT' ? 'صاحب المشروع' : 'المستقل'})',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: primaryCopper,
-                  ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${msg.senderName} (${msg.senderRole == 'CLIENT' ? 'صاحب المشروع' : 'المستقل'})',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: isMe ? Colors.white70 : primaryCopper,
                 ),
               ),
+            ),
             Text(
               msg.message,
               style: TextStyle(

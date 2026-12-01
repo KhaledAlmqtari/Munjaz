@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/munjiz_bottom_nav_bar.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../controllers/clarification_controller.dart';
 
@@ -19,6 +20,7 @@ class ClarificationPage extends GetView<ClarificationController> {
       appBar: AppBar(
         title: const Text('استيضاح متطلبات المشروع'),
       ),
+      bottomNavigationBar: const MunjizBottomNavBar(),
       body: SafeArea(
         child: Obx(() {
           if (controller.isLoading.value) {

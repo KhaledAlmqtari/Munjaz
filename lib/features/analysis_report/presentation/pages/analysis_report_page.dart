@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/munjiz_bottom_nav_bar.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../controllers/analysis_report_controller.dart';
@@ -20,6 +21,7 @@ class AnalysisReportPage extends GetView<AnalysisReportController> {
       appBar: AppBar(
         title: const Text('تقرير تحليل المتطلبات'),
       ),
+      bottomNavigationBar: const MunjizBottomNavBar(),
       body: SafeArea(
         child: Obx(() {
           if (controller.isLoading.value) {
@@ -34,10 +36,13 @@ class AnalysisReportPage extends GetView<AnalysisReportController> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'المتطلبات المستخرجة بالذكاء الاصطناعي',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary),
+                    Expanded(
+                      child: Text(
+                        'المتطلبات المستخرجة بالذكاء الاصطناعي',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     StatusChip(label: 'نسخة معتمدة', type: StatusChipType.copper),
                   ],
                 ),

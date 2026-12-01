@@ -46,7 +46,10 @@ class EstimationPage extends GetView<EstimationController> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('التقدير الإجمالي للمشروع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const Expanded(
+                          child: Text('التقدير الإجمالي للمشروع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        ),
+                        const SizedBox(width: 8),
                         StatusChip(
                           label: 'دقة عالية 92%',
                           backgroundColor: AppColors.primaryCopper.withAlpha(30),
@@ -145,7 +148,9 @@ class EstimationPage extends GetView<EstimationController> {
                       children: const [
                         Icon(Icons.auto_awesome, color: AppColors.aiPurple, size: 18),
                         SizedBox(width: AppSpacing.xs),
-                        Text('تحليل الميزانية وجدوى المشروع', style: TextStyle(fontWeight: FontWeight.bold)),
+                        Expanded(
+                          child: Text('تحليل الميزانية وجدوى المشروع', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),

@@ -21,7 +21,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
       backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
       appBar: AppBar(
         title: Obx(() => Text(
-          controller.selectedTab.value == 0 ? 'لوحة تحكم العميل' : 'مشاريعي ومتابعة التنفيذ',
+          controller.selectedTab.value == 0 ? 'client_dashboard_title'.tr : 'my_projects_title'.tr,
         )),
         actions: [
           IconButton(
@@ -55,18 +55,20 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
         unselectedItemColor: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
         backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
         type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: 'الرئيسية'),
-          BottomNavigationBarItem(icon: Icon(Icons.folder_open_rounded), label: 'مشاريعي'),
-          BottomNavigationBarItem(icon: Icon(Icons.psychology_rounded), label: 'الوكلاء'),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline_rounded), label: 'الرسائل'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), label: 'حسابي'),
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.home_filled), label: 'home'.tr),
+          BottomNavigationBarItem(icon: const Icon(Icons.folder_open_rounded), label: 'projects'.tr),
+          BottomNavigationBarItem(icon: const Icon(Icons.psychology_rounded), label: 'agents'.tr),
+          BottomNavigationBarItem(icon: const Icon(Icons.chat_bubble_outline_rounded), label: 'messages'.tr),
+          BottomNavigationBarItem(icon: const Icon(Icons.person_outline_rounded), label: 'profile'.tr),
         ],
         onTap: (index) {
           if (index == 0) {
             controller.selectedTab.value = 0;
+            controller.loadDashboard();
           } else if (index == 1) {
             controller.selectedTab.value = 1;
+            controller.loadDashboard();
           } else if (index == 2) {
             Get.toNamed(RouteNames.clientAgentWorkspace);
           } else if (index == 3) {
@@ -104,7 +106,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Obx(() => Text(
-                        'مرحباً، ${controller.userName.value.isNotEmpty ? controller.userName.value : "صاحب المشروع"}',
+                        '${'welcome_prefix'.tr}${controller.userName.value.isNotEmpty ? controller.userName.value : "صاحب المشروع"}',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -113,7 +115,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                       )),
                       const SizedBox(height: 2),
                       Text(
-                        'ماذا تريدين أن تنجزي اليوم في مشاريعك؟',
+                        'client_greeting_sub'.tr,
                         style: TextStyle(
                           fontSize: 12.5,
                           color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
@@ -138,12 +140,14 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                   children: [
                     Icon(Icons.auto_awesome, color: isDark ? AppColors.aiPurpleDark : AppColors.aiPurpleLight, size: 20),
                     const SizedBox(width: 8),
-                    Text(
-                      'تحليل فكرة جديدة بالذكاء الاصطناعي',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? AppColors.aiPurpleDark : AppColors.aiPurpleLight,
+                    Expanded(
+                      child: Text(
+                        'تحليل فكرة جديدة بالذكاء الاصطناعي',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? AppColors.aiPurpleDark : AppColors.aiPurpleLight,
+                        ),
                       ),
                     ),
                   ],
@@ -159,7 +163,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                 ),
                 const SizedBox(height: 16),
                 AppButton(
-                  text: 'بدء مشروع جديد',
+                  text: 'start_new_project'.tr,
                   icon: Icons.add_rounded,
                   onPressed: () => Get.toNamed(RouteNames.clientProjectCreate),
                 ),
@@ -176,7 +180,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('إجمالي المشاريع', style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
+                      Text('total_projects'.tr, style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
                       const SizedBox(height: 4),
                       Text('${stats['total'] ?? 0}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: primaryCopper)),
                     ],
@@ -189,7 +193,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('مشاريع نشطة', style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
+                      Text('active_projects'.tr, style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
                       const SizedBox(height: 4),
                       Text('${stats['active'] ?? 0}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? AppColors.successDark : AppColors.successLight)),
                     ],
@@ -206,7 +210,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('بانتظار الإجراء', style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
+                      Text('pending_action'.tr, style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
                       const SizedBox(height: 4),
                       Text('${stats['pending'] ?? 0}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? AppColors.warningDark : AppColors.warningLight)),
                     ],
@@ -219,7 +223,7 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('مكتملة', style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
+                      Text('completed_projects'.tr, style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
                       const SizedBox(height: 4),
                       Text('${stats['completed'] ?? 0}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? AppColors.infoBlueDark : AppColors.infoBlueLight)),
                     ],
@@ -234,12 +238,14 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'أحدث المشاريع',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+              Expanded(
+                child: Text(
+                  'أحدث المشاريع',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -307,13 +313,13 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
             scrollDirection: Axis.horizontal,
             child: Obx(() => Row(
               children: [
-                _buildFilterChip('الكل', 'all', isDark, primaryCopper),
+                _buildFilterChip('filter_all'.tr, 'all', isDark, primaryCopper),
                 const SizedBox(width: 8),
-                _buildFilterChip('قيد التنفيذ', 'in_progress', isDark, primaryCopper),
+                _buildFilterChip('filter_in_progress'.tr, 'in_progress', isDark, primaryCopper),
                 const SizedBox(width: 8),
-                _buildFilterChip('بانتظار المراجعة', 'review_required', isDark, primaryCopper),
+                _buildFilterChip('filter_review'.tr, 'review_required', isDark, primaryCopper),
                 const SizedBox(width: 8),
-                _buildFilterChip('مكتملة', 'completed', isDark, primaryCopper),
+                _buildFilterChip('filter_completed'.tr, 'completed', isDark, primaryCopper),
               ],
             )),
           ),
@@ -354,10 +360,11 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
   }
 
   Widget _buildProjectCard(dynamic p, BuildContext context, bool isDark, Color primaryCopper, {bool isDetailed = false}) {
-    final progress = (p['progress'] ?? 50) as int;
-    final status = p['status'] ?? 'in_progress';
+    final progress = ((p['progress'] as num?) ?? 50).toInt();
+    final status = ClientDashboardController.normalizeStatus(p['status']);
     final pId = p['id']?.toString() ?? 'proj-1';
-    final pTitle = p['title'] ?? 'مشروع';
+    final pTitle = p['title']?.toString() ?? 'مشروع';
+    final budgetVal = p['budget'] ?? p['budget_max'];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
@@ -428,9 +435,9 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('نسبة الإنجاز: $progress%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                if (p['budget'] != null)
-                  Text('الميزانية: ${p['budget']} \$', style: TextStyle(fontSize: 11, color: primaryCopper, fontWeight: FontWeight.bold)),
+                Expanded(child: Text('نسبة الإنجاز: $progress%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
+                if (budgetVal != null)
+                  Text('الميزانية: $budgetVal \$', style: TextStyle(fontSize: 11, color: primaryCopper, fontWeight: FontWeight.bold)),
               ],
             ),
 
@@ -439,8 +446,10 @@ class ClientDashboardPage extends GetView<ClientDashboardController> {
             const SizedBox(height: 8),
 
             // Quick Actions Strip
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            Wrap(
+              alignment: WrapAlignment.spaceAround,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 _QuickActionBtn(
                   icon: Icons.work_outline,
@@ -496,6 +505,7 @@ class _QuickActionBtn extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),

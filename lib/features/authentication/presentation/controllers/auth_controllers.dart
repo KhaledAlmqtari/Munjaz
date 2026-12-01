@@ -1,8 +1,28 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/storage/local_preferences.dart';
 import '../../../../core/services/api_repository.dart';
+
+/// دالة مساعدة للتحقق مما إذا كان الخطأ ناتجاً عن تعذر الاتصال بالخادم/الشبكة
+bool _isNetworkConnectionError(Object e) {
+  if (e is DioException) {
+    return e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.unknown;
+  }
+  final errorStr = e.toString().toLowerCase();
+  return errorStr.contains('socket') ||
+      errorStr.contains('connection') ||
+      errorStr.contains('timeout') ||
+      errorStr.contains('network') ||
+      errorStr.contains('refused') ||
+      errorStr.contains('oserror') ||
+      errorStr.contains('failed host lookup');
+}
 
 /// ─────────────────────────────────────────────
 /// SplashController - وحدة تحكم شاشة البداية
@@ -17,12 +37,10 @@ class SplashController extends GetxController {
   }
 
   Future<void> _navigateNext() async {
-    // انتظر الأنيميشن الافتتاحي
     await Future.delayed(const Duration(milliseconds: 800));
     try {
       final onboarded = LocalPreferences.getBool('onboarded') ?? false;
       final token = LocalPreferences.token;
-      // تطبيع الدور: دائماً lowercase للمقارنة الآمنة
       final role = (LocalPreferences.userRole ?? 'client').toLowerCase().trim();
 
       if (!onboarded) {
@@ -33,12 +51,10 @@ class SplashController extends GetxController {
         Get.offAllNamed(RouteNames.login);
       }
     } catch (_) {
-      // في حال أي خطأ، أعد المستخدم للتهيئة
       Get.offAllNamed(RouteNames.onboarding);
     }
   }
 
-  /// تحديد الصفحة بحسب الدور (مع دعم lowercase و UPPERCASE)
   void _navigateByRole(String role) {
     final normalizedRole = role.toLowerCase().trim();
     if (normalizedRole == 'admin') {
@@ -108,11 +124,12 @@ class ChooseAccountTypeController extends GetxController {
 /// ─────────────────────────────────────────────
 /// LoginController - وحدة تحكم تسجيل الدخول
 /// ─────────────────────────────────────────────
-/// تعالج تسجيل الدخول عبر الـ API مع دعم وضع
-/// العرض التوضيحي (Demo) عند انعدام الاتصال.
+/// - الحقول فارغة تماماً عند الفتح (لا توجد بيانات تلقائية)
+/// - تتحقق من الخادم أولاً، وعند تعذر الاتصال تتحقق من الحسابات
+///   المسجلة فعلياً في الجهاز ولا تقبل أي بيانات غير مسجلة.
 class LoginController extends GetxController {
-  final emailController = TextEditingController(text: 'client@munjiz.app');
-  final passwordController = TextEditingController(text: 'ND@2005');
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
   final isPasswordVisible = false.obs;
   final rememberMe = true.obs;
   final isLoading = false.obs;
@@ -126,46 +143,67 @@ class LoginController extends GetxController {
 
     // --- التحقق من المدخلات ---
     if (email.isEmpty || pwd.isEmpty) {
-      Get.snackbar(
-        'تنبيه',
-        'يرجى إدخال البريد الإلكتروني وكلمة المرور',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: const Color(0xFFB86F45),
-        colorText: Colors.white,
-      );
+      _showWarning('يرجى إدخال البريد الإلكتروني وكلمة المرور');
+      return;
+    }
+    if (!GetUtils.isEmail(email)) {
+      _showWarning('يرجى إدخال بريد إلكتروني صحيح');
       return;
     }
 
     isLoading.value = true;
     try {
       final res = await _repo.login(email, pwd);
-      await _processAuthResponse(res, fallbackEmail: email);
+      await _processAuthResponse(res, fallbackEmail: email, password: pwd);
     } on Exception catch (e) {
-      final errorStr = e.toString().toLowerCase();
-      final isNetworkError = errorStr.contains('socket') ||
-          errorStr.contains('connection') ||
-          errorStr.contains('timeout') ||
-          errorStr.contains('network') ||
-          errorStr.contains('refused') ||
-          errorStr.contains('oserror');
-
-      Get.snackbar(
-        isNetworkError ? 'تعذر الاتصال بالخادم' : 'خطأ في تسجيل الدخول',
-        isNetworkError
-            ? 'تحقق من اتصالك بالإنترنت أو تشغيل الخادم ثم أعد المحاولة'
-            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: const Color(0xFFC62828),
-        colorText: Colors.white,
-        duration: const Duration(seconds: 4),
-      );
+      if (_isNetworkConnectionError(e)) {
+        // الخادم غير متصل → التحقق الصارم من الحسابات المسجلة فعلياً فقط
+        await _loginWithRegisteredLocalAccount(email, pwd);
+      } else {
+        _showError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+      }
     } finally {
       isLoading.value = false;
     }
   }
 
+  /// التحقق من تسجيل الدخول عبر الحسابات المسجلة محلياً فقط
+  /// يرفض أي بريد غير مسجل أو كلمة مرور غير مطابقة
+  Future<void> _loginWithRegisteredLocalAccount(String email, String pwd) async {
+    final account = LocalPreferences.findLocalAccount(email);
+    if (account == null) {
+      _showError('لا يوجد حساب مسجل بهذا البريد الإلكتروني، يرجى إنشاء حساب جديد أولاً');
+      return;
+    }
+
+    final isValidPassword = LocalPreferences.verifyLocalAccountPassword(email, pwd);
+    if (!isValidPassword) {
+      _showError('كلمة المرور غير صحيحة، يرجى التأكد والمحاولة مجدداً');
+      return;
+    }
+
+    final role = (account['role']?.toString() ?? 'client').toLowerCase().trim();
+    final token = 'local_session_${role}_${DateTime.now().millisecondsSinceEpoch}';
+
+    await LocalPreferences.saveAuth(
+      token: token,
+      userId: account['id']?.toString() ?? '',
+      name: account['full_name']?.toString() ?? email,
+      email: account['email']?.toString() ?? email,
+      role: role,
+    );
+
+    _showSuccess('تم تسجيل الدخول بنجاح، مرحباً بعودتك!');
+    await Future.delayed(const Duration(milliseconds: 300));
+    _navigateByRole(role);
+  }
+
   /// معالجة استجابة المصادقة من الـ API
-  Future<void> _processAuthResponse(Map<String, dynamic> res, {required String fallbackEmail}) async {
+  Future<void> _processAuthResponse(
+    Map<String, dynamic> res, {
+    required String fallbackEmail,
+    required String password,
+  }) async {
     final data = res['data'] as Map<String, dynamic>? ?? {};
     final user = data['user'] as Map<String, dynamic>? ??
         data['profile'] as Map<String, dynamic>? ??
@@ -179,13 +217,7 @@ class LoginController extends GetxController {
         .toString();
 
     if (token.isEmpty) {
-      Get.snackbar(
-        'خطأ في المصادقة',
-        'لم يتم استلام رمز الجلسة من الخادم، يرجى المحاولة مجدداً',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: const Color(0xFFC62828),
-        colorText: Colors.white,
-      );
+      _showError('لم يتم استلام رمز الجلسة من الخادم، يرجى المحاولة مجدداً');
       return;
     }
 
@@ -197,18 +229,30 @@ class LoginController extends GetxController {
         .toLowerCase()
         .trim();
 
+    final name = user['full_name']?.toString() ?? user['name']?.toString() ?? fallbackEmail;
+    final email = user['email']?.toString() ?? fallbackEmail;
+    final userId = user['id']?.toString() ?? '';
+
     await LocalPreferences.saveAuth(
       token: token,
-      userId: user['id']?.toString() ?? '',
-      name: user['full_name']?.toString() ?? user['name']?.toString() ?? fallbackEmail,
-      email: user['email']?.toString() ?? fallbackEmail,
+      userId: userId,
+      name: name,
+      email: email,
+      role: role,
+    );
+
+    // مزامنة الحساب محلياً ليعمل تسجيل الدخول حتى عند انقطاع الخادم لاحقاً
+    await LocalPreferences.registerLocalAccount(
+      id: userId,
+      name: name,
+      email: email,
+      password: password,
       role: role,
     );
 
     _navigateByRole(role);
   }
 
-  /// توجيه المستخدم للوحة التحكم المناسبة بحسب الدور
   void _navigateByRole(String role) {
     final normalizedRole = role.toLowerCase().trim();
     if (normalizedRole == 'admin') {
@@ -218,6 +262,39 @@ class LoginController extends GetxController {
     } else {
       Get.offAllNamed(RouteNames.clientDashboard);
     }
+  }
+
+  void _showWarning(String message) {
+    Get.snackbar(
+      'تنبيه',
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: const Color(0xFFB86F45),
+      colorText: Colors.white,
+      duration: const Duration(seconds: 3),
+    );
+  }
+
+  void _showError(String message) {
+    Get.snackbar(
+      'خطأ في تسجيل الدخول',
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: const Color(0xFFC62828),
+      colorText: Colors.white,
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  void _showSuccess(String message) {
+    Get.snackbar(
+      'مرحباً بك ✓',
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: const Color(0xFF388E3C),
+      colorText: Colors.white,
+      duration: const Duration(seconds: 2),
+    );
   }
 
   @override
@@ -231,8 +308,9 @@ class LoginController extends GetxController {
 /// ─────────────────────────────────────────────
 /// RegisterController - وحدة تحكم إنشاء حساب جديد
 /// ─────────────────────────────────────────────
-/// تعالج التحقق من المدخلات وإرسال بيانات التسجيل
-/// مع دعم وضع العرض التوضيحي عند انعدام الاتصال.
+/// - تدعم إظهار/إخفاء كلمتي المرور (الأساسية والتأكيد)
+/// - تحفظ الحساب الحقيقي في الخادم أو محلياً عند عدم توفر الخادم
+/// - توجّه المستخدم مباشرة للوحة التحكم المناسبة لدوره
 class RegisterController extends GetxController {
   final nameController = TextEditingController();
   final emailController = TextEditingController();
@@ -241,12 +319,18 @@ class RegisterController extends GetxController {
   final confirmPasswordController = TextEditingController();
   final agreeTerms = false.obs;
   final isPasswordVisible = false.obs;
+  final isConfirmPasswordVisible = false.obs;
   final isLoading = false.obs;
   final ApiRepository _repo = ApiRepository();
+
+  void togglePasswordVisibility() => isPasswordVisible.value = !isPasswordVisible.value;
+  void toggleConfirmPasswordVisibility() =>
+      isConfirmPasswordVisible.value = !isConfirmPasswordVisible.value;
 
   Future<void> register() async {
     final name = nameController.text.trim();
     final email = emailController.text.trim();
+    final phone = phoneController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
 
@@ -255,7 +339,7 @@ class RegisterController extends GetxController {
       _showWarning('يرجى إدخال الاسم الكامل');
       return;
     }
-    if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+    if (email.isEmpty || !GetUtils.isEmail(email)) {
       _showWarning('يرجى إدخال بريد إلكتروني صحيح');
       return;
     }
@@ -274,30 +358,35 @@ class RegisterController extends GetxController {
 
     isLoading.value = true;
     try {
-      // الدور المختار من صفحة اختيار نوع الحساب
       final role = (LocalPreferences.getString('pending_role') ?? 'client').toLowerCase().trim();
 
-      // --- محاولة التسجيل عبر الـ API ---
       final res = await _repo.register(
         name,
         email,
         password,
         role,
-        phoneController.text.trim().isEmpty ? null : phoneController.text.trim(),
+        phone.isEmpty ? null : phone,
       );
 
-      await _processRegistrationResponse(res, fallbackName: name, fallbackEmail: email, role: role);
+      await _processRegistrationResponse(
+        res,
+        fallbackName: name,
+        fallbackEmail: email,
+        password: password,
+        phone: phone,
+        role: role,
+      );
     } on Exception catch (e) {
-      final errorStr = e.toString().toLowerCase();
-      final isNetworkError = errorStr.contains('socket') ||
-          errorStr.contains('connection') ||
-          errorStr.contains('timeout') ||
-          errorStr.contains('network') ||
-          errorStr.contains('refused') ||
-          errorStr.contains('osError');
-
-      if (isNetworkError) {
-        _showError('تعذر الاتصال بالخادم، يرجى التحقق من الشبكة والمحاولة مجدداً');
+      if (_isNetworkConnectionError(e)) {
+        // الخادم غير متصل → إنشاء وحفظ الحساب محلياً بشكل حقيقي
+        final role = (LocalPreferences.getString('pending_role') ?? 'client').toLowerCase().trim();
+        await _registerLocally(
+          name: name,
+          email: email,
+          password: password,
+          phone: phone,
+          role: role,
+        );
       } else {
         final errMsg = e.toString().contains('409') || e.toString().contains('400')
             ? 'البريد الإلكتروني مستخدم بالفعل، يرجى تسجيل الدخول أو استخدام بريد آخر'
@@ -309,14 +398,50 @@ class RegisterController extends GetxController {
     }
   }
 
+  /// إنشاء الحساب محلياً عند تعذر الاتصال بالخادم مع منع التكرار
+  Future<void> _registerLocally({
+    required String name,
+    required String email,
+    required String password,
+    required String phone,
+    required String role,
+  }) async {
+    if (LocalPreferences.hasRegisteredAccount(email)) {
+      _showError('البريد الإلكتروني مسجل بالفعل، يرجى تسجيل الدخول');
+      return;
+    }
+
+    final account = await LocalPreferences.registerLocalAccount(
+      name: name,
+      email: email,
+      password: password,
+      role: role,
+      phone: phone,
+    );
+
+    final token = 'local_session_${role}_${DateTime.now().millisecondsSinceEpoch}';
+    await LocalPreferences.saveAuth(
+      token: token,
+      userId: account['id']?.toString() ?? '',
+      name: name,
+      email: email.toLowerCase().trim(),
+      role: role,
+    );
+
+    _showSuccess('تم إنشاء حسابك بنجاح، مرحباً بك في مُنجز!');
+    await Future.delayed(const Duration(milliseconds: 400));
+    _navigateByRole(role);
+  }
+
   /// معالجة استجابة التسجيل من الـ API
   Future<void> _processRegistrationResponse(
     Map<String, dynamic> res, {
     required String fallbackName,
     required String fallbackEmail,
+    required String password,
+    required String phone,
     required String role,
   }) async {
-    // التحقق من نجاح العملية
     final success = res['success'] == true ||
         res['status'] == 'success' ||
         (res['data'] != null && res['message'] == null);
@@ -335,7 +460,6 @@ class RegisterController extends GetxController {
         data['profile'] as Map<String, dynamic>? ??
         {};
 
-    // استخراج التوكن
     final token = (data['token'] ??
             data['access_token'] ??
             res['token'] ??
@@ -343,9 +467,7 @@ class RegisterController extends GetxController {
             '')
         .toString();
 
-    final finalRole = (user['role'] ??
-            user['user_type'] ??
-            role)
+    final finalRole = (user['role'] ?? user['user_type'] ?? role)
         .toString()
         .toLowerCase()
         .trim();
@@ -355,20 +477,32 @@ class RegisterController extends GetxController {
       return;
     }
 
+    final userId = user['id']?.toString() ?? '';
+    final finalName = user['full_name']?.toString() ?? user['name']?.toString() ?? fallbackName;
+    final finalEmail = user['email']?.toString() ?? fallbackEmail;
+
     await LocalPreferences.saveAuth(
       token: token,
-      userId: user['id']?.toString() ?? '',
-      name: user['full_name']?.toString() ?? user['name']?.toString() ?? fallbackName,
-      email: user['email']?.toString() ?? fallbackEmail,
+      userId: userId,
+      name: finalName,
+      email: finalEmail,
       role: finalRole,
     );
 
+    await LocalPreferences.registerLocalAccount(
+      id: userId,
+      name: finalName,
+      email: finalEmail,
+      password: password,
+      role: finalRole,
+      phone: phone,
+    );
+
     _showSuccess('تم إنشاء حسابك بنجاح، مرحباً بك في مُنجز!');
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 400));
     _navigateByRole(finalRole);
   }
 
-  /// توجيه المستخدم للوحة التحكم بحسب الدور
   void _navigateByRole(String role) {
     final normalizedRole = role.toLowerCase().trim();
     if (normalizedRole == 'admin') {
@@ -380,7 +514,6 @@ class RegisterController extends GetxController {
     }
   }
 
-  /// عرض رسالة تحذير (تحقق من المدخلات)
   void _showWarning(String message) {
     Get.snackbar(
       'تنبيه',
@@ -392,7 +525,6 @@ class RegisterController extends GetxController {
     );
   }
 
-  /// عرض رسالة خطأ (فشل من الـ API أو الشبكة)
   void _showError(String message) {
     Get.snackbar(
       'خطأ',
@@ -404,7 +536,6 @@ class RegisterController extends GetxController {
     );
   }
 
-  /// عرض رسالة نجاح
   void _showSuccess(String message) {
     Get.snackbar(
       'نجاح ✓',
@@ -430,14 +561,9 @@ class RegisterController extends GetxController {
 /// ─────────────────────────────────────────────
 /// PasswordRecoveryController - استعادة كلمة المرور عبر OTP
 /// ─────────────────────────────────────────────
-/// الخطوات:
-///   1. المستخدم يدخل البريد الإلكتروني → يُرسل OTP للبريد (أو Demo)
-///   2. المستخدم يدخل الرمز المكوّن من 6 أرقام → يُتحقق منه
-///   3. المستخدم يضع كلمة مرور جديدة → تُعاد الضبط وينتقل للتسجيل
 class PasswordRecoveryController extends GetxController {
   final ApiRepository _repo = ApiRepository();
 
-  /// الخطوة الحالية (1: بريد، 2: OTP، 3: كلمة مرور جديدة)
   final currentStep = 1.obs;
 
   final emailController = TextEditingController();
@@ -445,9 +571,16 @@ class PasswordRecoveryController extends GetxController {
   final newPasswordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
 
+  final isNewPasswordVisible = false.obs;
+  final isConfirmPasswordVisible = false.obs;
   final isLoading = false.obs;
 
-  // ── الخطوة 1: إرسال رمز OTP للبريد الإلكتروني ──
+  void toggleNewPasswordVisibility() =>
+      isNewPasswordVisible.value = !isNewPasswordVisible.value;
+  void toggleConfirmPasswordVisibility() =>
+      isConfirmPasswordVisible.value = !isConfirmPasswordVisible.value;
+
+  // ── الخطوة 1: إرسال رمز OTP للبريد الإلكتروني المسجل (Gmail / Email) ──
   Future<void> sendOtp() async {
     final email = emailController.text.trim();
 
@@ -465,15 +598,21 @@ class PasswordRecoveryController extends GetxController {
       await _repo.sendOtp(email);
       Get.snackbar(
         'تم الإرسال ✓',
-        'تم إرسال رمز التحقق إلى $email • يصلح لمدة 5 دقائق',
+        'تم إرسال رمز التحقق إلى بريدك الإلكتروني ($email) • يرجى فحص صندوق الوارد',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xFF388E3C),
         colorText: Colors.white,
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 5),
       );
       currentStep.value = 2;
-    } catch (_) {
-      _showError('تعذر إرسال رمز التحقق، يرجى التأكد من الاتصال بالخادم');
+    } on Exception catch (e) {
+      if (_isNetworkConnectionError(e)) {
+        _showError(
+          'تعذر الاتصال بخادم البريد الإلكتروني لإرسال الرمز إلى Gmail، يرجى تشغيل الخادم (Backend) والتحقق من الاتصال بالإنترنت',
+        );
+      } else {
+        _showError('تعذر إرسال رمز التحقق، يرجى التأكد من أن البريد مسجل في النظام');
+      }
     } finally {
       isLoading.value = false;
     }
@@ -491,6 +630,13 @@ class PasswordRecoveryController extends GetxController {
     isLoading.value = true;
     try {
       await _repo.verifyOtp(emailController.text.trim(), otp);
+      Get.snackbar(
+        'تم التحقق ✓',
+        'رمز التحقق صحيح، يمكنك الآن تعيين كلمة مرور جديدة',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFF388E3C),
+        colorText: Colors.white,
+      );
       currentStep.value = 3;
     } catch (_) {
       _showError('رمز التحقق غير صحيح أو منتهي الصلاحية');
@@ -524,21 +670,29 @@ class PasswordRecoveryController extends GetxController {
         otpController.text.trim(),
         newPassword,
       );
-      Get.snackbar(
-        'تمت الاستعادة بنجاح ✓',
-        'تمت استعادة كلمة المرور، يمكنك تسجيل الدخول الآن',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: const Color(0xFF388E3C),
-        colorText: Colors.white,
-        duration: const Duration(seconds: 3),
+      await LocalPreferences.updateLocalAccountPassword(
+        emailController.text.trim(),
+        newPassword,
       );
-      await Future.delayed(const Duration(milliseconds: 500));
-      Get.offAllNamed(RouteNames.login);
+      await _finishPasswordReset();
     } catch (_) {
-      _showError('تعذر تحديث كلمة المرور، يرجى المحاولة مجدداً');
+      _showError('تعذر تحديث كلمة المرور، يرجى التأكد من الاتصال بالخادم والمحاولة مجدداً');
     } finally {
       isLoading.value = false;
     }
+  }
+
+  Future<void> _finishPasswordReset() async {
+    Get.snackbar(
+      'تمت الاستعادة بنجاح ✓',
+      'تمت استعادة كلمة المرور، يمكنك تسجيل الدخول الآن',
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: const Color(0xFF388E3C),
+      colorText: Colors.white,
+      duration: const Duration(seconds: 3),
+    );
+    await Future.delayed(const Duration(milliseconds: 500));
+    Get.offAllNamed(RouteNames.login);
   }
 
   /// إعادة إرسال الرمز

@@ -65,21 +65,39 @@ class RegisterPage extends GetView<RegisterController> {
                 prefixIcon: const Icon(Icons.phone_outlined, size: 20),
               ),
               const SizedBox(height: 16),
-              AppTextField(
+              Obx(() => AppTextField(
                 label: 'كلمة المرور',
                 hint: '••••••••',
                 controller: controller.passwordController,
-                obscureText: true,
+                obscureText: !controller.isPasswordVisible.value,
                 prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-              ),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    controller.isPasswordVisible.value
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 20,
+                  ),
+                  onPressed: controller.togglePasswordVisibility,
+                ),
+              )),
               const SizedBox(height: 16),
-              AppTextField(
+              Obx(() => AppTextField(
                 label: 'تأكيد كلمة المرور',
                 hint: '••••••••',
                 controller: controller.confirmPasswordController,
-                obscureText: true,
+                obscureText: !controller.isConfirmPasswordVisible.value,
                 prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-              ),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    controller.isConfirmPasswordVisible.value
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 20,
+                  ),
+                  onPressed: controller.toggleConfirmPasswordVisibility,
+                ),
+              )),
               const SizedBox(height: 14),
               Obx(() => Row(
                 children: [

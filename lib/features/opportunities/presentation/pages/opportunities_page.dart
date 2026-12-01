@@ -32,7 +32,7 @@ class OpportunitiesPage extends GetView<OpportunitiesController> {
           itemCount: controller.opportunities.length,
           itemBuilder: (context, index) {
             final opp = controller.opportunities[index];
-            final score = ((opp['match_score'] ?? 0.8) * 100).round();
+            final score = (((opp['match_score'] as num?) ?? 0.8) * 100).round();
             final skills = (opp['skills'] as List<dynamic>?) ?? [];
 
             return Padding(
@@ -102,15 +102,19 @@ class OpportunitiesPage extends GetView<OpportunitiesController> {
                     ),
                     const Divider(height: 20),
 
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(Icons.attach_money, size: 18, color: AppColors.primaryCopper),
-                            Text('${opp['budget']} \$', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.primaryCopper)),
-                            const SizedBox(width: AppSpacing.md),
-                            const Icon(Icons.timer_outlined, size: 16, color: Colors.grey),
+                            Text('${opp['budget']} \$', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primaryCopper)),
+                            const SizedBox(width: 12),
+                            const Icon(Icons.timer_outlined, size: 15, color: Colors.grey),
                             const SizedBox(width: 2),
                             Text('${opp['estimated_days']} يوم', style: const TextStyle(fontSize: 12, color: Colors.grey)),
                           ],
@@ -119,7 +123,7 @@ class OpportunitiesPage extends GetView<OpportunitiesController> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primaryCopper,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           ),
                           onPressed: () => controller.viewDetails(opp),
                           child: const Text('التفاصيل والتقديم', style: TextStyle(fontSize: 12)),

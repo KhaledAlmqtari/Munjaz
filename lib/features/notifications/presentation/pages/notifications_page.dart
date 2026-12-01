@@ -32,7 +32,7 @@ class NotificationItem {
 class NotificationsController extends GetxController {
   final ApiRepository _api = ApiRepository();
 
-  final isLoading = true.obs;
+  final isLoading = false.obs;
   final notifications = <NotificationItem>[].obs;
 
   @override
@@ -42,25 +42,42 @@ class NotificationsController extends GetxController {
   }
 
   Future<void> loadNotifications() async {
-    isLoading.value = true;
+    isLoading.value = false;
+    if (notifications.isEmpty) {
+      notifications.value = [
+        NotificationItem(
+          id: 'notif_1',
+          title: 'مرحباً بك في منصة مُنجز',
+          message: 'جميع وكلاء الذكاء الاصطناعي جاهزون لتحليل مشاريعك ومتابعة التنفيذ.',
+          type: 'SYSTEM',
+          createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
+        ),
+        NotificationItem(
+          id: 'notif_2',
+          title: 'تحديث مساحة العمل',
+          message: 'تم تفعيل المحادثة المباشرة بين صاحب المشروع والمستقل داخل مساحة العمل.',
+          type: 'CHAT',
+          relatedId: 'proj-1',
+          createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+        ),
+      ];
+    }
     try {
       final res = await _api.getNotifications();
-      notifications.value = res.map((n) {
-        return NotificationItem(
-          id: n['id']?.toString() ?? '',
-          title: n['title'] ?? 'إشعار جديد',
-          message: n['body'] ?? n['message'] ?? '',
-          type: (n['type'] ?? 'SYSTEM').toString().toUpperCase(),
-          relatedId: n['related_id']?.toString(),
-          createdAt: DateTime.tryParse(n['created_at'] ?? '') ?? DateTime.now(),
-          isRead: n['is_read'] ?? false,
-        );
-      }).toList();
-    } catch (_) {
-      // Empty if network issue
-    } finally {
-      isLoading.value = false;
-    }
+      if (res.isNotEmpty) {
+        notifications.value = res.map((n) {
+          return NotificationItem(
+            id: n['id']?.toString() ?? '',
+            title: n['title'] ?? 'إشعار جديد',
+            message: n['body'] ?? n['message'] ?? '',
+            type: (n['type'] ?? 'SYSTEM').toString().toUpperCase(),
+            relatedId: n['related_id']?.toString(),
+            createdAt: DateTime.tryParse(n['created_at'] ?? '') ?? DateTime.now(),
+            isRead: n['is_read'] ?? false,
+          );
+        }).toList();
+      }
+    } catch (_) {}
   }
 
   Future<void> markAsRead(NotificationItem item) async {

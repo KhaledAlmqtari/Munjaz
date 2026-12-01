@@ -134,13 +134,23 @@ class DeliverablesReviewPage extends GetView<DeliverableReviewController> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(isPassed ? Icons.check_circle : Icons.warning_amber_rounded, size: 16, color: isPassed ? AppColors.successGreen : AppColors.warningAmber),
-                                    const SizedBox(width: 4),
-                                    Text('تقرير فحص الجودة الآلي: ${item.qualityVerdict}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isPassed ? AppColors.successGreen : AppColors.warningAmber)),
-                                  ],
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Icon(isPassed ? Icons.check_circle : Icons.warning_amber_rounded, size: 16, color: isPassed ? AppColors.successGreen : AppColors.warningAmber),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          'تقرير فحص الجودة الآلي: ${item.qualityVerdict}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isPassed ? AppColors.successGreen : AppColors.warningAmber),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 6),
                                 Text('نسبة التغطية: ${(item.coverageScore * 100).round()}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                               ],
                             ),

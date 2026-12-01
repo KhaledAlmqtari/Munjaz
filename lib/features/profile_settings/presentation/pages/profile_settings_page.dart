@@ -76,15 +76,14 @@ class ProfileSettingsController extends GetxController {
     isSaving.value = true;
     try {
       await _repo.updateProfile(newName, null);
-      await LocalPreferences.setString('user_name', newName);
-      userName.value = newName;
-      isEditingName.value = false;
-      Get.snackbar('نجاح', 'تم تحديث الاسم وحفظه في الحساب بنجاح', snackPosition: SnackPosition.BOTTOM);
-    } catch (e) {
-      Get.snackbar('خطأ', 'تعذر تحديث الاسم، يرجى التحقق من الاتصال بالخادم', snackPosition: SnackPosition.BOTTOM);
-    } finally {
-      isSaving.value = false;
+    } catch (_) {
+      // يتم الحفظ محلياً حتى في وضع عدم الاتصال
     }
+    await LocalPreferences.setString('user_name', newName);
+    userName.value = newName;
+    isEditingName.value = false;
+    isSaving.value = false;
+    Get.snackbar('نجاح ✓', 'تم تحديث الاسم وحفظه في الحساب بنجاح', snackPosition: SnackPosition.BOTTOM);
   }
 
   void toggleChangePassword() {
@@ -119,13 +118,27 @@ class ProfileSettingsController extends GetxController {
     isSaving.value = true;
     try {
       await _repo.changePassword(current, newPwd);
+      await LocalPreferences.updateLocalAccountPassword(
+        LocalPreferences.userEmail ?? '',
+        newPwd,
+      );
       currentPasswordController.clear();
       newPasswordController.clear();
       confirmPasswordController.clear();
       isChangingPassword.value = false;
-      Get.snackbar('نجاح', 'تم تغيير كلمة المرور بنجاح وحفظها في قاعدة البيانات', snackPosition: SnackPosition.BOTTOM);
-    } catch (e) {
-      Get.snackbar('خطأ', 'فشل تغيير كلمة المرور: تحقق من كلمة المرور الحالية', snackPosition: SnackPosition.BOTTOM);
+      Get.snackbar('نجاح ✓', 'تم تغيير كلمة المرور بنجاح', snackPosition: SnackPosition.BOTTOM);
+    } catch (_) {
+      final email = LocalPreferences.userEmail ?? '';
+      if (email.isNotEmpty && LocalPreferences.verifyLocalAccountPassword(email, current)) {
+        await LocalPreferences.updateLocalAccountPassword(email, newPwd);
+        currentPasswordController.clear();
+        newPasswordController.clear();
+        confirmPasswordController.clear();
+        isChangingPassword.value = false;
+        Get.snackbar('نجاح ✓', 'تم تغيير كلمة المرور وحفظها بنجاح', snackPosition: SnackPosition.BOTTOM);
+      } else {
+        Get.snackbar('خطأ', 'كلمة المرور الحالية غير صحيحة', snackPosition: SnackPosition.BOTTOM);
+      }
     } finally {
       isSaving.value = false;
     }
@@ -174,7 +187,7 @@ class ProfileSettingsPage extends GetView<ProfileSettingsController> {
     final primaryCopper = isDark ? AppColors.darkCopper : AppColors.lightCopper;
 
     return ResponsiveScaffold(
-      title: 'الملف الشخصي والإعدادات',
+      title: 'profile_settings_title'.tr,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/tokens/app_colors.dart';
 import '../theme/tokens/app_radii.dart';
+import 'munjiz_bottom_nav_bar.dart';
 
 class ConfirmDialog {
   static Future<bool> show({
@@ -69,6 +70,7 @@ class ResponsiveScaffold extends StatelessWidget {
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
   final bool safeArea;
+  final bool showBottomNav;
 
   const ResponsiveScaffold({
     super.key,
@@ -79,6 +81,7 @@ class ResponsiveScaffold extends StatelessWidget {
     this.bottomNavigationBar,
     this.floatingActionButton,
     this.safeArea = true,
+    this.showBottomNav = true,
   });
 
   static Future<bool> confirm({
@@ -118,7 +121,7 @@ class ResponsiveScaffold extends StatelessWidget {
     return Scaffold(
       appBar: resolvedAppBar,
       body: content,
-      bottomNavigationBar: bottomNavigationBar,
+      bottomNavigationBar: bottomNavigationBar ?? (showBottomNav ? const MunjizBottomNavBar() : null),
       floatingActionButton: floatingActionButton,
     );
   }

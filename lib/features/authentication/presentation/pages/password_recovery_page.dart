@@ -8,8 +8,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
-import '../../../../core/theme/tokens/app_radii.dart';
-import '../../../../core/theme/tokens/app_spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../controllers/auth_controllers.dart';
@@ -292,32 +290,6 @@ class _StepEmailContent extends StatelessWidget {
           controller: controller.emailController,
           keyboardType: TextInputType.emailAddress,
         ),
-        const SizedBox(height: 16),
-
-        // ملاحظة وضع Demo
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: AppColors.infoBlue.withAlpha(20),
-            borderRadius: AppRadii.sm,
-            border: Border.all(color: AppColors.infoBlue.withAlpha(40)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline, size: 16, color: AppColors.infoBlue),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'عند انقطاع الاتصال بالخادم، سيظهر رمز تجريبي في الإشعار الأزرق يمكنك استخدامه.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark ? AppColors.infoBlueDark : AppColors.infoBlueLight,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -448,19 +420,39 @@ class _StepNewPasswordContent extends StatelessWidget {
         ),
         const SizedBox(height: 28),
 
-        AppTextField(
+        Obx(() => AppTextField(
           label: 'كلمة المرور الجديدة',
           hint: '••••••••',
           controller: controller.newPasswordController,
-          obscureText: true,
-        ),
+          obscureText: !controller.isNewPasswordVisible.value,
+          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+          suffixIcon: IconButton(
+            icon: Icon(
+              controller.isNewPasswordVisible.value
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 20,
+            ),
+            onPressed: controller.toggleNewPasswordVisibility,
+          ),
+        )),
         const SizedBox(height: 16),
-        AppTextField(
+        Obx(() => AppTextField(
           label: 'تأكيد كلمة المرور',
           hint: '••••••••',
           controller: controller.confirmPasswordController,
-          obscureText: true,
-        ),
+          obscureText: !controller.isConfirmPasswordVisible.value,
+          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+          suffixIcon: IconButton(
+            icon: Icon(
+              controller.isConfirmPasswordVisible.value
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 20,
+            ),
+            onPressed: controller.toggleConfirmPasswordVisibility,
+          ),
+        )),
       ],
     );
   }

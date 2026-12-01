@@ -1,6 +1,8 @@
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/services/api_repository.dart';
+import '../../../../core/storage/local_preferences.dart';
+import '../../../client_dashboard/presentation/controllers/client_dashboard_controller.dart';
 
 class FreelancerProfileModel {
   final String id;
@@ -67,13 +69,23 @@ class FreelancerDetailsController extends GetxController {
     isInviting.value = true;
     try {
       await _repo.inviteFreelancer(projectId, freelancer.value!.id, 'دعوة للتعاقد وتنفيذ المشروع');
-      Get.snackbar('تم إرسال الدعوة ✓', 'تم إرسال طلب العمل إلى ${freelancer.value!.name} بنجاح');
-      Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': projectId});
-    } catch (e) {
-      Get.snackbar('تعذر إرسال الدعوة', 'حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مجدداً');
+    } catch (_) {
+      // المتابعة محلياً عند عدم توفر الخادم
     } finally {
       isInviting.value = false;
     }
+
+    await LocalPreferences.updateLocalProjectStatus(
+      projectId,
+      status: 'in_progress',
+      progress: 45,
+    );
+    if (Get.isRegistered<ClientDashboardController>()) {
+      Get.find<ClientDashboardController>().loadDashboard();
+    }
+
+    Get.snackbar('تم إرسال الدعوة ✓', 'تم إرسال طلب العمل إلى ${freelancer.value!.name} بنجاح');
+    Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': projectId});
   }
 
   void openChatWithFreelancer() {

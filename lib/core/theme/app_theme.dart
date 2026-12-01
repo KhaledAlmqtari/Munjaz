@@ -46,7 +46,7 @@ abstract final class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.lightCopper,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size(64, 44),
           shape: const RoundedRectangleBorder(borderRadius: AppRadii.full),
           textStyle: const TextStyle(
             fontSize: 16,
@@ -119,7 +119,7 @@ abstract final class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.darkCopper,
           foregroundColor: Colors.black,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size(64, 44),
           shape: const RoundedRectangleBorder(borderRadius: AppRadii.full),
           textStyle: const TextStyle(
             fontSize: 16,

@@ -6,9 +6,11 @@ import 'package:munjiz_app/app/app.dart';
 import 'package:munjiz_app/app/middleware/auth_middleware.dart';
 import 'package:munjiz_app/app/routes/app_pages.dart';
 import 'package:munjiz_app/app/routes/route_names.dart';
+import 'package:munjiz_app/core/localization/app_translations.dart';
 import 'package:munjiz_app/core/localization/locale_controller.dart';
 import 'package:munjiz_app/core/storage/local_preferences.dart';
 import 'package:munjiz_app/core/theme/theme_controller.dart';
+import 'package:munjiz_app/core/theme/app_theme.dart';
 import 'package:munjiz_app/core/theme/tokens/app_colors.dart';
 
 void main() {
@@ -126,5 +128,78 @@ void main() {
 
     // Drain splash timer (800ms) so no pending timer remains
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('FreelancerDashboardPage and OpportunitiesPage render without errors', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await LocalPreferences.saveAuth(
+      token: 'local_session_freelancer',
+      userId: 'u_fl_1',
+      name: 'مستقل اختبار',
+      email: 'fl@test.com',
+      role: 'freelancer',
+    );
+    await tester.pumpWidget(
+      GetMaterialApp(
+        translations: AppTranslations(),
+        locale: const Locale('ar', 'SA'),
+        fallbackLocale: const Locale('ar', 'SA'),
+        initialRoute: RouteNames.freelancerDashboard,
+        getPages: AppPages.routes,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('بوابة المستقل'), findsOneWidget);
+    expect(find.text('فرص المشاريع'), findsOneWidget);
+
+    Get.toNamed(RouteNames.opportunities);
+    await tester.pumpAndSettle();
+    expect(find.text('فرص المشاريع المتاحة'), findsOneWidget);
+    expect(find.text('التفاصيل والتقديم'), findsWidgets);
+  });
+
+  testWidgets('All Client pages render without RenderFlex overflow at 360x780', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await LocalPreferences.saveAuth(
+      token: 'local_session_client',
+      userId: 'u_cl_1',
+      name: 'عميل اختبار',
+      email: 'cl@test.com',
+      role: 'client',
+    );
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppTheme.lightTheme,
+        translations: AppTranslations(),
+        locale: const Locale('ar', 'SA'),
+        fallbackLocale: const Locale('ar', 'SA'),
+        initialRoute: RouteNames.clientDashboard,
+        getPages: AppPages.routes,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('لوحة تحكم العميل'), findsOneWidget);
+
+    final clientRoutes = [
+      RouteNames.createProject,
+      RouteNames.clarificationQuestions,
+      RouteNames.analysisReport,
+      RouteNames.projectPlan,
+      RouteNames.estimation,
+      RouteNames.freelancerMatching,
+      RouteNames.freelancerDetails,
+      RouteNames.projectWorkspace,
+      RouteNames.deliverablesReview,
+      RouteNames.projectChat,
+    ];
+
+    for (final route in clientRoutes) {
+      Get.toNamed(route, arguments: {'projectId': 'proj-1', 'projectTitle': 'مشروع تجريبي'});
+      await tester.pumpAndSettle();
+    }
   });
 }

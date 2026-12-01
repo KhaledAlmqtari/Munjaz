@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/munjiz_bottom_nav_bar.dart';
 import '../controllers/projects_controller.dart';
 
 class CreateProjectPage extends GetView<CreateProjectController> {
@@ -18,6 +19,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
       appBar: AppBar(
         title: const Text('إنشاء وتحديد فكرة المشروع'),
       ),
+      bottomNavigationBar: const MunjizBottomNavBar(),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
@@ -40,6 +42,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
 
                 Expanded(
                   child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -53,7 +56,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                             hint: 'مثال: تطبيق إدارة عيادة طبية وحجز مواعيد',
                             controller: controller.titleController,
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 20),
                           AppTextField(
                             label: 'وصف الفكرة بالتفصيل',
                             hint: 'اشرح ما تريده من التطبيق، المشكلة التي يعالجها، والمستخدمين المستهدفين...',
@@ -64,7 +67,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                           Text('الخطوة 2: المجال والنوع', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary)),
                           const SizedBox(height: 16),
                           Text('مجال المشروع', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
@@ -83,9 +86,9 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                               );
                             }).toList(),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 24),
                           Text('نوع المنصة والتنفيذ', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
@@ -104,7 +107,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                               );
                             }).toList(),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 24),
                           AppTextField(
                             label: 'ملاحظات أو قيود خاصة',
                             hint: 'أي شروط تفضلها (مثل استخدام Flutter, Clean Architecture)...',
@@ -115,21 +118,22 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                           Text('الخطوة 3: التقديرات والموعد المستهدف', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary)),
                           const SizedBox(height: 6),
                           Text('أدخل نطاق ميزانيتك المقترحة للمقارنة مع تقديرات وكيل التقدير.', style: TextStyle(fontSize: 13, color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary)),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 24),
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
                                 child: AppTextField(
-                                  label: 'الميزانية التقريبية (الحد الأدنى)',
+                                  label: 'الحد الأدنى للميزانية',
                                   hint: '3000',
                                   controller: controller.budgetMinController,
                                   keyboardType: TextInputType.number,
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 16),
                               Expanded(
                                 child: AppTextField(
-                                  label: 'الميزانية (الحد الأقصى)',
+                                  label: 'الحد الأقصى للميزانية',
                                   hint: '5000',
                                   controller: controller.budgetMaxController,
                                   keyboardType: TextInputType.number,
@@ -137,7 +141,7 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 20),
                           AppTextField(
                             label: 'الموعد المستهدف للتسليم',
                             hint: 'YYYY-MM-DD',
@@ -149,28 +153,39 @@ class CreateProjectPage extends GetView<CreateProjectController> {
                   ),
                 ),
 
-                Row(
-                  children: [
-                    if (controller.currentStep.value > 1) ...[
-                      Expanded(
-                        child: AppButton(
-                          text: 'السابق',
-                          type: AppButtonType.secondary,
-                          onPressed: controller.previousStep,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      flex: 2,
-                      child: AppButton(
-                        text: controller.currentStep.value == 3 ? 'تحليل بالذكاء الاصطناعي' : 'متابعة',
-                        icon: controller.currentStep.value == 3 ? Icons.auto_awesome : null,
-                        isLoading: controller.isLoading.value,
-                        onPressed: controller.nextStep,
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.only(top: 14, bottom: 4),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: (isDark ? AppColors.darkBorder : AppColors.lightBorder).withValues(alpha: 0.6),
                       ),
                     ),
-                  ],
+                  ),
+                  child: Row(
+                    children: [
+                      if (controller.currentStep.value > 1) ...[
+                        Expanded(
+                          child: AppButton(
+                            text: 'السابق',
+                            type: AppButtonType.secondary,
+                            onPressed: controller.previousStep,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                      Expanded(
+                        flex: 2,
+                        child: AppButton(
+                          text: controller.currentStep.value == 3 ? 'تحليل بالذكاء الاصطناعي' : 'متابعة',
+                          icon: controller.currentStep.value == 3 ? Icons.auto_awesome : null,
+                          isLoading: controller.isLoading.value,
+                          onPressed: controller.nextStep,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             );
@@ -195,11 +210,12 @@ class CreateProjectPage extends GetView<CreateProjectController> {
   }
 
   Widget _stepLine(bool active, Color color, bool isDark) {
-    return Container(
-      width: 32,
-      height: 2,
-      margin: const EdgeInsets.only(bottom: 16, left: 4, right: 4),
-      color: active ? color : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+    return Expanded(
+      child: Container(
+        height: 2,
+        margin: const EdgeInsets.only(bottom: 16, left: 4, right: 4),
+        color: active ? color : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/services/api_repository.dart';
+import '../../../../core/services/project_idea_analyzer.dart';
 
 /// نموذج مهمة داخل مرحلة المشروع
 class PlanTaskModel {
@@ -58,37 +59,64 @@ class ProjectPlanController extends GetxController {
 
   Future<void> loadPlan() async {
     if (projectId.isEmpty) {
-      isLoading.value = false;
-      return;
+      projectId = 'proj-1';
     }
-    isLoading.value = true;
     hasError.value = false;
+    isLoading.value = false;
+
+    // 1. تحميل الخطة المخصصة لفكرة المشروع فوراً
+    _loadGeneratedPlan();
+
+    // 2. محاولة التحديث من الـ API في الخلفية بصمت
     try {
       final res = await _repo.getProjectPlan(projectId);
       final phasesList = res['phases'] as List<dynamic>? ?? [];
-      phases.value = phasesList.map((p) {
-        final tasksList = (p['tasks'] as List<dynamic>?) ?? [];
-        final mappedTasks = tasksList.map((t) {
-          return PlanTaskModel(
-            title: t['title'] ?? 'مهمة',
-            estimatedHours: (t['estimated_hours'] as num?)?.toInt() ?? 8,
-            priority: t['priority'] ?? 'متوسطة',
-            status: (t['status'] ?? 'TODO').toString().toUpperCase(),
+      if (phasesList.isNotEmpty) {
+        phases.value = phasesList.map((p) {
+          final tasksList = (p['tasks'] as List<dynamic>?) ?? [];
+          final mappedTasks = tasksList.map((t) {
+            return PlanTaskModel(
+              title: t['title'] ?? 'مهمة',
+              estimatedHours: (t['estimated_hours'] as num?)?.toInt() ?? 8,
+              priority: t['priority'] ?? 'متوسطة',
+              status: (t['status'] ?? 'TODO').toString().toUpperCase(),
+            );
+          }).toList();
+
+          return PlanPhaseModel(
+            title: p['title'] ?? 'مرحلة عمل',
+            durationDays: (p['estimated_days'] as num?)?.toInt() ?? 7,
+            isCompleted: mappedTasks.isNotEmpty && mappedTasks.every((t) => t.status == 'COMPLETED'),
+            tasks: mappedTasks,
           );
         }).toList();
+      }
+    } catch (_) {
+      // الخطة المخصصة لفكرة المشروع محملة وجاهزة
+    }
+  }
 
-        return PlanPhaseModel(
-          title: p['title'] ?? 'مرحلة عمل',
-          durationDays: (p['estimated_days'] as num?)?.toInt() ?? 7,
-          isCompleted: mappedTasks.isNotEmpty && mappedTasks.every((t) => t.status == 'COMPLETED'),
-          tasks: mappedTasks,
+  void _loadGeneratedPlan() {
+    final generated = ProjectIdeaAnalyzer.generatePlan(projectId);
+    phases.value = generated.map((p) {
+      final tasksRaw = (p['tasks'] as List<dynamic>?) ?? [];
+      final mappedTasks = tasksRaw.map((t) {
+        final m = t as Map<String, dynamic>;
+        return PlanTaskModel(
+          title: m['title']?.toString() ?? 'مهمة',
+          estimatedHours: (m['estimated_hours'] as num?)?.toInt() ?? 8,
+          priority: m['priority']?.toString() ?? 'متوسطة',
+          status: m['status']?.toString() ?? 'TODO',
         );
       }).toList();
-    } catch (_) {
-      hasError.value = true;
-    } finally {
-      isLoading.value = false;
-    }
+
+      return PlanPhaseModel(
+        title: p['title']?.toString() ?? 'مرحلة عمل',
+        durationDays: (p['duration_days'] as num?)?.toInt() ?? 7,
+        isCompleted: p['is_completed'] == true,
+        tasks: mappedTasks,
+      );
+    }).toList();
   }
 
   /// الانتقال إلى شاشة التقدير

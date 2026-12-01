@@ -54,55 +54,7 @@ class LoginPage extends GetView<LoginController> {
                   color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
                 ),
               ),
-              const SizedBox(height: 20),
-
-              // Quick role demo switcher
-              Text(
-                'اختر دوراً للتجربة السريعة:',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _QuickRoleChip(
-                      label: 'صاحب مشروع',
-                      icon: Icons.person_outline,
-                      onTap: () {
-                        controller.emailController.text = 'client@munjiz.app';
-                        controller.passwordController.text = 'ND@2005';
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _QuickRoleChip(
-                      label: 'مستقل مهني',
-                      icon: Icons.engineering_outlined,
-                      onTap: () {
-                        controller.emailController.text = 'freelancer@munjiz.app';
-                        controller.passwordController.text = 'ND@2005';
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _QuickRoleChip(
-                      label: 'إدارة النظام',
-                      icon: Icons.admin_panel_settings_outlined,
-                      onTap: () {
-                        controller.emailController.text = 'admin@munjiz.app';
-                        controller.passwordController.text = 'ND@2005';
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
 
               AppTextField(
                 label: 'البريد الإلكتروني',
@@ -189,52 +141,6 @@ class LoginPage extends GetView<LoginController> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickRoleChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _QuickRoleChip({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryCopper = isDark ? AppColors.darkCopper : AppColors.lightCopper;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSecondarySurface : AppColors.lightSecondarySurface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: primaryCopper.withAlpha(50)),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 16, color: primaryCopper),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
         ),
       ),
     );
