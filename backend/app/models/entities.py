@@ -301,6 +301,7 @@ class ProjectMessage(Base):
     sender_name = Column(String(255), default="مستخدم")
     content = Column(Text, nullable=False)
     attachment_url = Column(Text, nullable=True)
+    read_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="messages")

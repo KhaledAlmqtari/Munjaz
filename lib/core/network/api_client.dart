@@ -47,8 +47,47 @@ class ApiClient {
           }
           return handler.next(options);
         },
-        onError: (DioException e, handler) {
-          // تمرير الخطأ للـ Controller الذي يتعامل معه بصمت
+        onError: (DioException e, handler) async {
+          final isConnectFailure = e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.sendTimeout;
+
+          if (isConnectFailure && e.requestOptions.extra['retriedFallback'] != true) {
+            final currentBase = e.requestOptions.baseUrl;
+            final alternatives = ApiEndpoints.candidateBaseUrls
+                .where((url) => url != currentBase)
+                .toList();
+
+            for (final altBase in alternatives) {
+              try {
+                final retryOpts = Options(
+                  method: e.requestOptions.method,
+                  headers: e.requestOptions.headers,
+                  extra: {...e.requestOptions.extra, 'retriedFallback': true},
+                );
+                final retryDio = Dio(BaseOptions(
+                  baseUrl: altBase,
+                  connectTimeout: const Duration(seconds: 3),
+                  receiveTimeout: const Duration(seconds: 6),
+                  sendTimeout: const Duration(seconds: 4),
+                ));
+                final res = await retryDio.request(
+                  e.requestOptions.path,
+                  data: e.requestOptions.data,
+                  queryParameters: e.requestOptions.queryParameters,
+                  options: retryOpts,
+                );
+                ApiEndpoints.activeBaseUrl = altBase;
+                return handler.resolve(res);
+              } catch (altErr) {
+                if (altErr is DioException &&
+                    altErr.response != null) {
+                  ApiEndpoints.activeBaseUrl = altBase;
+                  return handler.reject(altErr);
+                }
+              }
+            }
+          }
           return handler.next(e);
         },
       ),

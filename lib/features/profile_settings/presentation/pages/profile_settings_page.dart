@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/localization/locale_controller.dart';
 import '../../../../core/services/api_repository.dart';
 import '../../../../core/storage/local_preferences.dart';
 import '../../../../core/theme/theme_controller.dart';
@@ -80,10 +81,7 @@ class ProfileSettingsController extends GetxController {
       isEditingName.value = false;
       Get.snackbar('نجاح', 'تم تحديث الاسم وحفظه في الحساب بنجاح', snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      await LocalPreferences.setString('user_name', newName);
-      userName.value = newName;
-      isEditingName.value = false;
-      Get.snackbar('نجاح', 'تم تحديث الاسم بنجاح', snackPosition: SnackPosition.BOTTOM);
+      Get.snackbar('خطأ', 'تعذر تحديث الاسم، يرجى التحقق من الاتصال بالخادم', snackPosition: SnackPosition.BOTTOM);
     } finally {
       isSaving.value = false;
     }
@@ -316,13 +314,25 @@ class ProfileSettingsPage extends GetView<ProfileSettingsController> {
             const Text('اللغة والتوطين', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: AppSpacing.xs),
             AppCard(
-              child: const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.language, color: AppColors.primaryCopper),
-                title: Text('اللغة الحالية', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: Text('العربية (RTL) - مدعومة بالكامل بنمط iOS', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                trailing: Icon(Icons.check, color: AppColors.successGreen),
-              ),
+              child: Obx(() {
+                final localeCtrl = Get.find<LocaleController>();
+                final isAr = localeCtrl.isArabic.value;
+                return SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.language, color: primaryCopper),
+                  title: Text(
+                    isAr ? 'العربية (RTL)' : 'English (LTR)',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    isAr ? 'اضغط للتبديل إلى الإنجليزية (LTR)' : 'Tap to switch to Arabic (RTL)',
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                  value: isAr,
+                  activeThumbColor: primaryCopper,
+                  onChanged: (_) => localeCtrl.toggleLocale(),
+                );
+              }),
             ),
             const SizedBox(height: AppSpacing.lg),
 

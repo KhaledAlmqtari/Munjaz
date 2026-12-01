@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/services/api_repository.dart';
+import '../../../../core/storage/local_preferences.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/theme/tokens/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -72,12 +73,19 @@ class NotificationsController extends GetxController {
     // Navigate to relevant screen if related_id exists
     if (item.relatedId != null && item.relatedId!.isNotEmpty) {
       final type = item.type.toLowerCase();
+      final role = (LocalPreferences.userRole ?? 'client').toLowerCase();
       if (type.contains('chat') || type.contains('message')) {
         Get.toNamed(RouteNames.projectChat, arguments: {'projectId': item.relatedId});
-      } else if (type.contains('invitation')) {
+      } else if (type.contains('invitation') && role == 'freelancer') {
         Get.toNamed(RouteNames.opportunities);
       } else if (type.contains('deliverable')) {
-        Get.toNamed(RouteNames.clientDeliverablesReview, arguments: {'projectId': item.relatedId});
+        if (role == 'freelancer') {
+          Get.toNamed(RouteNames.taskBoard);
+        } else {
+          Get.toNamed(RouteNames.clientDeliverablesReview, arguments: {'projectId': item.relatedId});
+        }
+      } else if (type.contains('task') && role == 'freelancer') {
+        Get.toNamed(RouteNames.taskBoard);
       } else {
         Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': item.relatedId});
       }

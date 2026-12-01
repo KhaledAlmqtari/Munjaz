@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../../core/services/api_repository.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 
 /// نموذج مخرج عمل مع نتيجة فحص الجودة
@@ -35,8 +36,9 @@ class DeliverableItemModel {
 
 /// Controller لمراجعة مخرجات العمل
 class DeliverableReviewController extends GetxController {
-  // ✅ isLoading = false: تظهر الشاشة فوراً بدون انتظار
-  final isLoading = false.obs;
+  final ApiRepository _repo = ApiRepository();
+
+  final isLoading = true.obs;
   final hasError = false.obs;
   final errorMessage = ''.obs;
   final deliverables = <DeliverableItemModel>[].obs;
@@ -45,72 +47,79 @@ class DeliverableReviewController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // استخراج معرف المشروع من المعاملات
     final args = Get.arguments as Map<String, dynamic>?;
-    projectId = args?['projectId']?.toString() ?? 'proj-1';
-
-    // ✅ تحميل المخرجات المحلية فوراً (لا انتظار)
-    _loadDemoDeliverables();
+    projectId = args?['projectId']?.toString() ?? '';
+    fetchDeliverables();
   }
 
-  /// تحميل قائمة المخرجات الافتراضية (تظهر فوراً)
-  void _loadDemoDeliverables() {
-    deliverables.value = [
-      DeliverableItemModel(
-        id: 'deliv-1',
-        title: 'مخطط البيانات ERD وتوثيق OpenAPI v1',
-        description: 'تسليم البنية التحتية الخلفية مع جداول PostgreSQL ومسارات المصادقة.',
-        fileUrl: 'https://github.com/munjiz/repo/commit/erd-v1',
-        statusArabic: 'قيد المراجعة',
-        statusColor: AppColors.warningAmber,
-        qualityVerdict: 'PASS',
-        coverageScore: 0.94,
-        qaNotes: 'اجتاز الفحص الآلي: تم التحقق من سلامة المفاتيح والعلاقات ومطابقة المتطلبات بنسبة 94%.',
-      ),
-      DeliverableItemModel(
-        id: 'deliv-2',
-        title: 'حزمة واجهات المستخدم شاشات (01 - 12)',
-        description: 'تطبيق Clean Architecture في Flutter مع ثيمات iOS الفاتحة والداكنة.',
-        fileUrl: 'https://github.com/munjiz/repo/commit/ui-phase-1',
-        statusArabic: 'معتمد',
-        statusColor: AppColors.successGreen,
-        qualityVerdict: 'PASS',
-        coverageScore: 0.88,
-        qaNotes: 'اجتاز الفحص الآلي بنجاح وخلو الكود من الأخطاء والتعارضات.',
-      ),
-      DeliverableItemModel(
-        id: 'deliv-3',
-        title: 'وحدة الوكلاء الذكيين والـ AI Orchestrator',
-        description: 'تكامل الوكلاء الخمسة مع خط أنابيب المتطلبات والتخطيط والتقدير والمطابقة والجودة.',
-        fileUrl: 'https://github.com/munjiz/repo/commit/agents-v1',
-        statusArabic: 'جديد',
-        statusColor: AppColors.primaryBlue,
-        qualityVerdict: 'PENDING',
-        coverageScore: 0.0,
-        qaNotes: 'في انتظار فحص وكيل الجودة.',
-      ),
-    ];
+  Future<void> fetchDeliverables() async {
+    if (projectId.isEmpty) {
+      isLoading.value = false;
+      return;
+    }
+    isLoading.value = true;
+    hasError.value = false;
+    errorMessage.value = '';
+    try {
+      final raw = await _repo.getDeliverables(projectId);
+      deliverables.value = raw.map((item) {
+        final d = item as Map<String, dynamic>;
+        final st = (d['status'] ?? 'pending').toString().toLowerCase();
+        final statusArabic = switch (st) {
+          'approved' => 'معتمد',
+          'revision_requested' => 'مطلوب تعديل',
+          _ => 'قيد المراجعة',
+        };
+        final statusColor = switch (st) {
+          'approved' => AppColors.successGreen,
+          'revision_requested' => AppColors.errorRed,
+          _ => AppColors.warningAmber,
+        };
+        return DeliverableItemModel(
+          id: d['id']?.toString() ?? '',
+          title: d['task_title']?.toString() ?? d['file_name']?.toString() ?? 'مخرج عمل',
+          description: d['notes']?.toString() ?? 'مخرج مرفوع للمراجعة',
+          fileUrl: d['file_name']?.toString() ?? '',
+          statusArabic: statusArabic,
+          statusColor: statusColor,
+          qualityVerdict: st == 'approved' ? 'PASS' : (st == 'revision_requested' ? 'NEEDS_REVISION' : 'PENDING'),
+          coverageScore: st == 'approved' ? 1.0 : 0.85,
+          qaNotes: d['notes']?.toString() ?? 'جاهز لمراجعة صاحب المشروع',
+        );
+      }).toList();
+    } catch (_) {
+      hasError.value = true;
+      errorMessage.value = 'تعذر تحميل المخرجات، يرجى المحاولة مجدداً';
+    } finally {
+      isLoading.value = false;
+    }
   }
-
-  /// alias للصفحات التي تستدعي fetchDeliverables (مثل AppErrorView onRetry)
-  Future<void> fetchDeliverables() async => _loadDemoDeliverables();
 
   /// معاينة أو تنزيل مخرج
   void downloadDeliverable(DeliverableItemModel item) {
-    Get.snackbar('معاينة المخرج', 'جاري فتح الرابط: ${item.fileUrl}');
+    Get.snackbar('معاينة المخرج', 'الملف المرفوع: ${item.fileUrl}');
   }
 
   /// اعتماد مخرج من قِبل العميل
-  void approveDeliverable(String id) {
-    final idx = deliverables.indexWhere((item) => item.id == id);
-    if (idx >= 0) {
-      Get.snackbar('تم الاعتماد ✓', 'تم اعتماد المخرج وصرف الدفعة المخصصة للمرحلة');
+  Future<void> approveDeliverable(String id) async {
+    try {
+      await _repo.reviewDeliverable(id, 'approved', 'تم الاعتماد من قِبل صاحب المشروع');
+      Get.snackbar('تم الاعتماد ✓', 'تم اعتماد المخرج وتحديث حالة المهمة والمشروع');
+      await fetchDeliverables();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر اعتماد المخرج، يرجى المحاولة مجدداً');
     }
   }
 
   /// طلب تعديل من المستقل
-  void requestRevision(String id, String notes) {
-    Get.snackbar('طلب تعديل', 'تم إرسال الملاحظات إلى المستقل لإجراء التحسينات');
+  Future<void> requestRevision(String id, String notes) async {
+    try {
+      await _repo.reviewDeliverable(id, 'revision_requested', notes);
+      Get.snackbar('طلب تعديل', 'تم إرسال الملاحظات إلى المستقل لإجراء التعديلات');
+      await fetchDeliverables();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر إرسال طلب التعديل، يرجى المحاولة مجدداً');
+    }
   }
 }
 

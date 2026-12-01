@@ -51,8 +51,6 @@ class CreateProjectController extends GetxController {
   ];
 
   final isLoading = false.obs;
-  // نتائج التحليل الذكي (تُعرض في أسفل الخطوة 3)
-  final analysisResult = Rxn<Map<String, dynamic>>();
 
   void nextStep() {
     if (currentStep.value < 3) {
@@ -76,40 +74,6 @@ class CreateProjectController extends GetxController {
     if (currentStep.value > 1) currentStep.value--;
   }
 
-  /// تحليل فوري محلي يُحاكي نتيجة الذكاء الاصطناعي بناءً على المدخلات
-  Map<String, dynamic> _runLocalAnalysis() {
-    final budgetMin = double.tryParse(budgetMinController.text) ?? 3000;
-    final budgetMax = double.tryParse(budgetMaxController.text) ?? 5000;
-    final description = descriptionController.text.trim();
-    final category = selectedCategory.value;
-
-    // تقدير عدد المتطلبات بحسب طول الوصف وفئة المشروع
-    final wordCount = description.split(' ').length;
-    final baseReqs = (wordCount / 8).clamp(5, 25).toInt();
-    final totalReqs = baseReqs + (category.contains('إداري') ? 4 : 0);
-
-    // تقدير المدة بالأسابيع
-    final avgBudget = (budgetMin + budgetMax) / 2;
-    final weeksEstimate = ((avgBudget / 500).clamp(4, 20)).toInt();
-
-    // توليد معرّف المشروع المحلي
-    final projectId = 'proj-${DateTime.now().millisecondsSinceEpoch}';
-
-    return {
-      'projectId': projectId,
-      'title': titleController.text.trim(),
-      'estimatedRequirements': totalReqs,
-      'estimatedWeeks': weeksEstimate,
-      'budgetMin': budgetMin,
-      'budgetMax': budgetMax,
-      'currency': currency.value,
-      'category': category,
-      'projectType': selectedProjectType.value,
-      'deadline': deadlineController.text,
-      'aiReadiness': wordCount > 30 ? 'ممتاز' : wordCount > 15 ? 'جيد' : 'يحتاج تفاصيل',
-    };
-  }
-
   Future<void> submitAndAnalyze() async {
     // --- التحقق من الميزانية ---
     final budgetMin = double.tryParse(budgetMinController.text.trim());
@@ -129,51 +93,46 @@ class CreateProjectController extends GetxController {
     }
 
     isLoading.value = true;
-
-    // 1) التحليل الفوري المحلي (يظهر للمستخدم في الحال)
-    final localResult = _runLocalAnalysis();
-    analysisResult.value = localResult;
-    final projectId = localResult['projectId'] as String;
-
-    // 2) محاكاة تأخير التحليل (800ms فقط - إحساس بالمعالجة الذكية)
-    await Future.delayed(const Duration(milliseconds: 800));
-
-    // 3) إرسال للـ API في الخلفية (بدون انتظار النتيجة)
-    _sendToApiSilently(localResult);
-
-    isLoading.value = false;
-
-    // 4) الانتقال الفوري لصفحة الأسئلة التوضيحية
-    Get.toNamed(
-      RouteNames.clientClarification,
-      arguments: {
-        'projectId': projectId,
-        'projectTitle': titleController.text.trim(),
-        'estimatedWeeks': localResult['estimatedWeeks'],
-        'estimatedRequirements': localResult['estimatedRequirements'],
-        'budgetMin': budgetMin,
-        'budgetMax': budgetMax,
-        'currency': currency.value,
-      },
-    );
-  }
-
-  /// إرسال البيانات للـ API في الخلفية بدون تأثير على تجربة المستخدم
-  Future<void> _sendToApiSilently(Map<String, dynamic> result) async {
     try {
-      await _repo.createProject({
-        'title': result['title'],
+      final res = await _repo.createProject({
+        'title': titleController.text.trim(),
         'description': descriptionController.text.trim(),
-        'category': result['category'],
-        'project_type': result['projectType'],
-        'budget_min': result['budgetMin'],
-        'budget_max': result['budgetMax'],
-        'currency': result['currency'],
-        'deadline': result['deadline'],
+        'category': selectedCategory.value,
+        'project_type': selectedProjectType.value,
+        'budget_min': budgetMin,
+        'budget_max': budgetMax,
+        'currency': currency.value,
+        'deadline': deadlineController.text.trim(),
         'notes': notesController.text.trim(),
       });
+
+      final data = res['data'] as Map<String, dynamic>? ?? {};
+      final projectId = data['id']?.toString() ?? '';
+      if (projectId.isEmpty) {
+        _warn('تعذر إنشاء المشروع، لم يتم استلام معرف المشروع من الخادم');
+        return;
+      }
+
+      Get.toNamed(
+        RouteNames.clientClarification,
+        arguments: {
+          'projectId': projectId,
+          'projectTitle': titleController.text.trim(),
+          'budgetMin': budgetMin,
+          'budgetMax': budgetMax,
+          'currency': currency.value,
+        },
+      );
     } catch (_) {
-      // صمت تام — البيانات المحلية كافية للتجربة
+      Get.snackbar(
+        'تعذر إنشاء المشروع',
+        'يرجى التحقق من الاتصال بالخادم والمحاولة مجدداً',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFFC62828),
+        colorText: const Color(0xFFFFFFFF),
+      );
+    } finally {
+      isLoading.value = false;
     }
   }
 

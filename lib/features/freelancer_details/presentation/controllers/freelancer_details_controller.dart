@@ -60,14 +60,17 @@ class FreelancerDetailsController extends GetxController {
   }
 
   void hireFreelancer() async {
+    if (projectId.isEmpty || (freelancer.value?.id.isEmpty ?? true)) {
+      Get.snackbar('تنبيه', 'بيانات المشروع أو المستقل غير مكتملة');
+      return;
+    }
     isInviting.value = true;
     try {
-      await _repo.inviteFreelancer(projectId, freelancer.value?.id ?? '', 'دعوة للتعاقد');
-      Get.snackbar('تم التعيين ✓', 'تم اختيار المستقل وإرسال دعوة التعاقد بنجاح');
+      await _repo.inviteFreelancer(projectId, freelancer.value!.id, 'دعوة للتعاقد وتنفيذ المشروع');
+      Get.snackbar('تم إرسال الدعوة ✓', 'تم إرسال طلب العمل إلى ${freelancer.value!.name} بنجاح');
       Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': projectId});
-    } catch (_) {
-      Get.snackbar('تم التعيين ✓', 'تم اختيار المستقل بنجاح');
-      Get.toNamed(RouteNames.clientProjectWorkspace, arguments: {'projectId': projectId});
+    } catch (e) {
+      Get.snackbar('تعذر إرسال الدعوة', 'حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مجدداً');
     } finally {
       isInviting.value = false;
     }

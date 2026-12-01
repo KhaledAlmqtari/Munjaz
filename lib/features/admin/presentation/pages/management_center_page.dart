@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-// api_repository removed - no longer needed in this file
+import '../../../../core/services/api_repository.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/theme/tokens/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -8,33 +8,57 @@ import '../../../../core/widgets/responsive_scaffold.dart';
 import '../../../../core/widgets/status_chip.dart';
 
 class ManagementCenterController extends GetxController {
-  final users = <Map<String, dynamic>>[
-    {'id': 'u1', 'name': 'عبدالله الشمري', 'email': 'client@munjiz.com', 'role': 'CLIENT', 'is_active': true},
-    {'id': 'u2', 'name': 'أحمد محمود', 'email': 'freelancer@munjiz.com', 'role': 'FREELANCER', 'is_active': true},
-    {'id': 'u3', 'name': 'سارة المهندس', 'email': 'sara@munjiz.com', 'role': 'FREELANCER', 'is_active': true},
-    {'id': 'u4', 'name': 'إدارة المنصة', 'email': 'admin@munjiz.com', 'role': 'ADMIN', 'is_active': true},
-  ].obs;
+  final ApiRepository _api = ApiRepository();
+  final isLoading = true.obs;
+  final users = <Map<String, dynamic>>[].obs;
+  final projects = <Map<String, dynamic>>[].obs;
 
-  final projects = <Map<String, dynamic>>[
-    {'id': 'p1', 'title': 'تطبيق مُنجز الذكي للأجهزة الذكية', 'client': 'عبدالله الشمري', 'status': 'ACTIVE', 'budget': 3500},
-    {'id': 'p2', 'title': 'منصة تحليل العقود البرمجية', 'client': 'شركة الرواد', 'status': 'PLANNING', 'budget': 2200},
-    {'id': 'p3', 'title': 'بوابة إدارة الموارد الميدانية', 'client': 'مؤسسة التقنية', 'status': 'COMPLETED', 'budget': 1800},
-  ].obs;
-
-  void toggleUserStatus(int index) {
-    users[index]['is_active'] = !(users[index]['is_active'] as bool);
-    users.refresh();
-    Get.snackbar(
-      'تحديث الحالة',
-      'تم ${users[index]['is_active'] ? 'تفعيل' : 'تعليق'} حساب ${users[index]['name']}',
-    );
+  @override
+  void onInit() {
+    super.onInit();
+    loadData();
   }
 
-  void toggleProjectStatus(int index) {
-    final current = projects[index]['status'];
-    projects[index]['status'] = current == 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-    projects.refresh();
-    Get.snackbar('تحديث المشروع', 'تم تغيير حالة المشروع إلى ${projects[index]['status']}');
+  Future<void> loadData() async {
+    isLoading.value = true;
+    try {
+      final rawUsers = await _api.getAdminUsers();
+      users.value = rawUsers.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final rawProjects = await _api.getAdminProjects();
+      projects.value = rawProjects.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر تحميل بيانات الإدارة');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> toggleUserStatus(int index) async {
+    final user = users[index];
+    final userId = user['id']?.toString() ?? '';
+    try {
+      await _api.toggleUserStatus(userId);
+      user['is_active'] = !(user['is_active'] as bool? ?? true);
+      users.refresh();
+      Get.snackbar(
+        'تحديث الحالة ✓',
+        'تم ${user['is_active'] == true ? 'تفعيل' : 'تعليق'} حساب ${user['name']}',
+      );
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر تحديث حالة المستخدم');
+    }
+  }
+
+  Future<void> toggleProjectStatus(int index) async {
+    final project = projects[index];
+    final projectId = project['id']?.toString() ?? '';
+    try {
+      await _api.toggleProjectStatus(projectId);
+      await loadData();
+      Get.snackbar('تحديث المشروع ✓', 'تم تحديث حالة المشروع وتسجيل الإجراء');
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر تحديث حالة المشروع');
+    }
   }
 }
 

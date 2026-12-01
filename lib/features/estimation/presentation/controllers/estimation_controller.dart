@@ -30,8 +30,7 @@ class ProjectEstimateModel {
 class EstimationController extends GetxController {
   final ApiRepository _repo = ApiRepository();
 
-  // ✅ isLoading = false: تظهر الشاشة فوراً بدون انتظار
-  final isLoading = false.obs;
+  final isLoading = true.obs;
   final hasError = false.obs;
   final errorMessage = ''.obs;
   final estimate = Rxn<ProjectEstimateModel>();
@@ -40,39 +39,35 @@ class EstimationController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // استخراج معرف المشروع من المعاملات
     final args = Get.arguments as Map<String, dynamic>?;
-    projectId = args?['projectId']?.toString() ?? 'proj-1';
-
-    // ✅ تحميل بيانات التقدير المحلية فوراً (لا انتظار)
-    _loadDemoEstimate();
-
-    // ✅ محاولة تحديث من API في الخلفية بصمت
-    _fetchFromApiSilently();
+    projectId = args?['projectId']?.toString() ?? '';
+    fetchEstimates();
   }
 
-  /// تحميل بيانات التقدير الافتراضية (تظهر فوراً)
-  void _loadDemoEstimate() {
-    estimate.value = ProjectEstimateModel(
-      totalCost: 3450.0,
-      minCost: 2900.0,
-      totalHours: 160,
-      totalDays: 24,
-      contingencyPercent: 15,
-    );
-  }
-
-  /// محاولة جلب تقدير حقيقي من الـ API — يعمل في الخلفية بصمت تام
-  Future<void> _fetchFromApiSilently() async {
+  /// جلب التقدير الحقيقي من الـ API
+  Future<void> fetchEstimates() async {
+    if (projectId.isEmpty) {
+      isLoading.value = false;
+      hasError.value = true;
+      errorMessage.value = 'معرف المشروع غير متوفر';
+      return;
+    }
+    isLoading.value = true;
+    hasError.value = false;
+    errorMessage.value = '';
     try {
       final res = await _repo.getEstimate(projectId);
-      final total = (res['total_cost'] ?? 3450.0).toDouble();
-      final min = (res['min_cost'] ?? 2900.0).toDouble();
-      final hours = (res['total_hours'] ?? 160) as int;
-      final days = (res['total_days'] ?? 24) as int;
+      if (res.isEmpty) {
+        hasError.value = true;
+        errorMessage.value = 'لم يتم إنشاء تقدير للمشروع بعد';
+        return;
+      }
+      final total = (res['suggested_cost'] ?? res['total_cost'] ?? 0).toDouble();
+      final min = (res['cost_min'] ?? res['min_cost'] ?? 0).toDouble();
+      final hours = (res['total_hours'] as num?)?.toInt() ?? 0;
+      final days = (res['suggested_duration_days'] ?? res['total_days'] ?? 0) as int;
       final contingency = (res['contingency_percent'] ?? 15) as int;
 
-      // تحديث البيانات من الـ API إذا نجح الاتصال
       estimate.value = ProjectEstimateModel(
         totalCost: total,
         minCost: min,
@@ -81,14 +76,11 @@ class EstimationController extends GetxController {
         contingencyPercent: contingency,
       );
     } catch (_) {
-      // فشل الـ API → البيانات المحلية محملة مسبقاً، لا داعي لأي إجراء
+      hasError.value = true;
+      errorMessage.value = 'تعذر تحميل التقدير المالي والزمني';
+    } finally {
+      isLoading.value = false;
     }
-  }
-
-  /// alias للصفحات التي تستدعي fetchEstimates (مثل AppErrorView onRetry)
-  Future<void> fetchEstimates() async {
-    _loadDemoEstimate();
-    _fetchFromApiSilently();
   }
 
   /// الانتقال إلى شاشة المطابقة مع المستقلين

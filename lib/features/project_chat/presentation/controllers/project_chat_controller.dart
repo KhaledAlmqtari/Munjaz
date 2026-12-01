@@ -45,37 +45,54 @@ class ProjectChatController extends GetxController {
   void onInit() {
     super.onInit();
     final args = Get.arguments as Map<String, dynamic>? ?? {};
-    projectId = args['projectId']?.toString() ?? 'proj-1';
+    projectId = args['projectId']?.toString() ?? '';
     projectTitle = args['projectTitle']?.toString() ?? 'محادثة المشروع';
     currentUserId = LocalPreferences.userId ?? '';
     currentUserName = LocalPreferences.userName ?? 'أنا';
     currentUserRole = (LocalPreferences.userRole ?? 'CLIENT').toUpperCase();
 
-    loadMessages();
-    loadConversations();
+    _initChat();
 
     // Real-time synchronization every 2.5 seconds
     _syncTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
-      syncNewMessages();
+      if (projectId.isNotEmpty) {
+        syncNewMessages();
+      }
+      loadConversations();
     });
+  }
+
+  Future<void> _initChat() async {
+    await loadConversations();
+    if (projectId.isEmpty && conversations.isNotEmpty) {
+      projectId = conversations.first['project_id']?.toString() ?? '';
+      projectTitle = conversations.first['project_title']?.toString() ?? 'محادثة المشروع';
+    }
+    if (projectId.isNotEmpty) {
+      await loadMessages();
+    } else {
+      isLoading.value = false;
+    }
   }
 
   Future<void> loadConversations() async {
     try {
       final list = await _api.getConversations();
-      if (list.isNotEmpty) {
-        conversations.value = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      }
+      conversations.value = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     } catch (_) {}
   }
 
   Future<void> loadMessages() async {
+    if (projectId.isEmpty) {
+      isLoading.value = false;
+      return;
+    }
     isLoading.value = true;
     try {
       final res = await _api.getProjectMessages(projectId);
       _updateMessagesList(res);
     } catch (_) {
-      // Empty or offline
+      // Network error handled cleanly
     } finally {
       isLoading.value = false;
       _scrollToBottom();
@@ -134,7 +151,8 @@ class ProjectChatController extends GetxController {
       // Synchronize with server to get exact ID and state
       await syncNewMessages();
     } catch (_) {
-      // Preserved locally if network glitch
+      messages.removeWhere((m) => m.id == tempMsg.id);
+      Get.snackbar('فشل الإرسال', 'تعذر إرسال الرسالة، يرجى التحقق من الاتصال والمحاولة مجدداً', snackPosition: SnackPosition.BOTTOM);
     } finally {
       isSending.value = false;
     }

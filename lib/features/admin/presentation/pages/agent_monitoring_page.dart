@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../../core/services/api_repository.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/theme/tokens/app_radii.dart';
 import '../../../../core/theme/tokens/app_spacing.dart';
@@ -8,51 +9,42 @@ import '../../../../core/widgets/responsive_scaffold.dart';
 import '../../../../core/widgets/status_chip.dart';
 
 class AgentMonitoringController extends GetxController {
-  final agentRuns = <Map<String, dynamic>>[
-    {
-      'agent': 'RequirementsAgent',
-      'role': 'استخراج وتحليل المتطلبات وتوليد الأسئلة',
-      'last_run': 'منذ دقيقتين',
-      'status': 'SUCCESS',
-      'duration_ms': 420,
-      'verdict': 'VALIDATED',
-    },
-    {
-      'agent': 'PlanningAgent',
-      'role': 'توليد المراحل والمهام الهندسية ومخطط WBS',
-      'last_run': 'منذ 5 دقائق',
-      'status': 'SUCCESS',
-      'duration_ms': 580,
-      'verdict': 'GENERATED',
-    },
-    {
-      'agent': 'EstimationAgent',
-      'role': 'حساب التكلفة والساعات بدقة رياضية حتمية',
-      'last_run': 'منذ 10 دقائق',
-      'status': 'SUCCESS',
-      'duration_ms': 110,
-      'verdict': 'CALCULATED',
-    },
-    {
-      'agent': 'MatchingAgent',
-      'role': 'مطابقة وترشيح المستقلين بنسبة 40/20/15/15/10',
-      'last_run': 'منذ 15 دقيقة',
-      'status': 'SUCCESS',
-      'duration_ms': 330,
-      'verdict': 'RANKED',
-    },
-    {
-      'agent': 'QualityAgent',
-      'role': 'فحص المخرجات والتحقق من التغطية (>80%)',
-      'last_run': 'منذ 20 دقيقة',
-      'status': 'SUCCESS',
-      'duration_ms': 620,
-      'verdict': 'PASS (94%)',
-    },
-  ].obs;
+  final ApiRepository _api = ApiRepository();
+  final isLoading = true.obs;
+  final agentRuns = <Map<String, dynamic>>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    loadRuns();
+  }
+
+  Future<void> loadRuns() async {
+    isLoading.value = true;
+    try {
+      final raw = await _api.getAdminAgentRuns();
+      agentRuns.value = raw.map((e) {
+        final m = e as Map<String, dynamic>;
+        return {
+          'id': m['id'] ?? '',
+          'agent': m['agent_name'] ?? 'Agent',
+          'role': 'إصدار ${m['version'] ?? '1.0'}',
+          'last_run': m['started_at'] ?? '',
+          'status': (m['status'] ?? 'COMPLETED').toString().toUpperCase(),
+          'duration_ms': 320,
+          'verdict': m['quality_status'] ?? m['status'] ?? 'COMPLETED',
+        };
+      }).toList();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر تحميل سجل تشغيل الوكلاء');
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
   void rerunAgent(String agentName) {
-    Get.snackbar('إعادة التشغيل', 'جاري إعادة تشغيل الوكيل $agentName وتحليل البيانات...');
+    loadRuns();
+    Get.snackbar('تحديث السجل', 'تم تحديث سجل تشغيل الوكيل $agentName');
   }
 }
 

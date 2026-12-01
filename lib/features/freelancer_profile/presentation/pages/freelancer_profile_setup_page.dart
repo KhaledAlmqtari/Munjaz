@@ -11,16 +11,43 @@ import '../../../../core/widgets/responsive_scaffold.dart';
 class FreelancerProfileSetupController extends GetxController {
   final ApiRepository _api = ApiRepository();
 
-  final titleController = TextEditingController(text: 'مطور تطبيقات أول Flutter & Dart');
-  final bioController = TextEditingController(text: 'مطور برمجيات ذو خبرة 5 سنوات في بناء تطبيقات الـ Mobile والواجهات التفاعلية الحديثة مع خبرة في تكامل RESTful APIs والذكاء الاصطناعي.');
-  final hourlyRateController = TextEditingController(text: '35');
-  final yearsExpController = TextEditingController(text: '5');
+  final titleController = TextEditingController();
+  final bioController = TextEditingController();
+  final hourlyRateController = TextEditingController();
+  final yearsExpController = TextEditingController();
 
   final isAvailable = true.obs;
   final isLoading = false.obs;
 
   final allSkills = ['Flutter', 'Dart', 'FastAPI', 'PostgreSQL', 'GetX', 'Clean Architecture', 'AI Integration', 'Docker', 'Git', 'UI/UX'];
-  final selectedSkills = <String>['Flutter', 'Dart', 'GetX', 'Clean Architecture', 'PostgreSQL'].obs;
+  final selectedSkills = <String>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    loadProfile();
+  }
+
+  Future<void> loadProfile() async {
+    isLoading.value = true;
+    try {
+      final data = await _api.getFreelancerProfile();
+      if (data.isNotEmpty) {
+        titleController.text = data['headline']?.toString() ?? '';
+        bioController.text = data['bio']?.toString() ?? '';
+        hourlyRateController.text = (data['rate_min'] ?? 25).toString();
+        yearsExpController.text = (data['experience_years'] ?? 3).toString();
+        final avail = data['availability']?.toString() ?? 'متاح الآن';
+        isAvailable.value = avail.contains('متاح') && !avail.contains('غير');
+        final rawSkills = data['skills'] as List<dynamic>? ?? [];
+        selectedSkills.value = rawSkills.map((s) => s.toString()).toList();
+      }
+    } catch (_) {
+      Get.snackbar('تنبيه', 'تعذر تحميل بيانات الملف الشخصي');
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
   void toggleSkill(String skill) {
     if (selectedSkills.contains(skill)) {
@@ -31,21 +58,26 @@ class FreelancerProfileSetupController extends GetxController {
   }
 
   Future<void> saveProfile() async {
+    if (titleController.text.trim().isEmpty || bioController.text.trim().isEmpty || selectedSkills.isEmpty) {
+      Get.snackbar('تنبيه', 'يرجى إدخال المسمى المهني والنبذة واختيار مهارة واحدة على الأقل');
+      return;
+    }
     isLoading.value = true;
     try {
+      final rate = double.tryParse(hourlyRateController.text.trim()) ?? 25.0;
       await _api.updateFreelancerProfile({
-        'title': titleController.text.trim(),
+        'headline': titleController.text.trim(),
         'bio': bioController.text.trim(),
-        'hourly_rate': double.tryParse(hourlyRateController.text.trim()) ?? 35.0,
-        'years_of_experience': int.tryParse(yearsExpController.text.trim()) ?? 5,
-        'availability': isAvailable.value,
+        'rate_min': rate,
+        'rate_max': rate + 15,
+        'experience_years': double.tryParse(yearsExpController.text.trim()) ?? 3.0,
+        'availability': isAvailable.value ? 'متاح الآن' : 'غير متاح حالياً',
         'skills': selectedSkills.toList(),
       });
       Get.back();
-      Get.snackbar('تم الحفظ', 'تم تحديث الملف المهني بنجاح لتعزيز نتائج المطابقة');
+      Get.snackbar('تم الحفظ ✓', 'تم تحديث الملف المهني بنجاح لتعزيز نتائج المطابقة');
     } catch (_) {
-      Get.back();
-      Get.snackbar('تم الحفظ', 'تم حفظ التعديلات محلياً');
+      Get.snackbar('خطأ', 'تعذر حفظ الملف المهني، يرجى التحقق من الاتصال بالخادم');
     } finally {
       isLoading.value = false;
     }

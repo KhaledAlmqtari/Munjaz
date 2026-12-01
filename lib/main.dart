@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'app/app.dart';
 import 'core/local_preferences.dart';
+import 'core/localization/locale_controller.dart';
 import 'core/theme/theme_controller.dart';
 
 void main() async {
@@ -21,6 +22,7 @@ void main() async {
 
   // Register Global Controllers
   Get.put(ThemeController());
+  Get.put(LocaleController());
 
   runApp(const MunjizApp());
 }

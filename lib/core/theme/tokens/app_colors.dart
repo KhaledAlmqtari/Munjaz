@@ -1,28 +1,28 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  // Light Mode Colors
-  static const Color lightBackground = Color(0xFFF6F0E6);
-  static const Color lightBgGradientStart = Color(0xFFF8F4EC);
-  static const Color lightBgGradientEnd = Color(0xFFEEE5D7);
-  static const Color lightCard = Color(0xFFFFFCF6);
-  static const Color lightSecondarySurface = Color(0xFFF0E8DC);
-  static const Color lightTextPrimary = Color(0xFF26231F);
-  static const Color lightTextSecondary = Color(0xFF756D63);
-  static const Color lightBorder = Color(0xFFE4D9CA);
+  // Light Mode Colors (iOS Refined + MUNJIZ Copper Accent)
+  static const Color lightBackground = Color(0xFFF2F2F7);
+  static const Color lightBgGradientStart = Color(0xFFF2F2F7);
+  static const Color lightBgGradientEnd = Color(0xFFE5E5EA);
+  static const Color lightCard = Color(0xFFFFFFFF);
+  static const Color lightSecondarySurface = Color(0xFFF2F2F7);
+  static const Color lightTextPrimary = Color(0xFF000000);
+  static const Color lightTextSecondary = Color(0x993C3C43); // #3C3C43 at 60% opacity
+  static const Color lightBorder = Color(0xFFC6C6C8);
   static const Color lightCopper = Color(0xFFB86F45);
 
-  // Dark Mode Colors
-  static const Color darkBackground = Color(0xFF050505);
-  static const Color darkBgGradientStart = Color(0xFF050505);
-  static const Color darkBgGradientMid = Color(0xFF15110E);
-  static const Color darkBgGradientEnd = Color(0xFF1B1713);
-  static const Color darkCard = Color(0xFF111111);
-  static const Color darkSecondarySurface = Color(0xFF181614);
-  static const Color darkElevatedSurface = Color(0xFF211D19);
-  static const Color darkTextPrimary = Color(0xFFF5F0E8);
-  static const Color darkTextSecondary = Color(0xFFB8AEA2);
-  static const Color darkBorder = Color(0xFF302A24);
+  // Dark Mode Colors (iOS Refined + MUNJIZ Copper Accent)
+  static const Color darkBackground = Color(0xFF000000);
+  static const Color darkBgGradientStart = Color(0xFF000000);
+  static const Color darkBgGradientMid = Color(0xFF1C1C1E);
+  static const Color darkBgGradientEnd = Color(0xFF1C1C1E);
+  static const Color darkCard = Color(0xFF1C1C1E);
+  static const Color darkSecondarySurface = Color(0xFF2C2C2E);
+  static const Color darkElevatedSurface = Color(0xFF2C2C2E);
+  static const Color darkTextPrimary = Color(0xFFFFFFFF);
+  static const Color darkTextSecondary = Color(0x99EBEBF5); // #EBEBF5 at 60% opacity
+  static const Color darkBorder = Color(0xFF38383A);
   static const Color darkCopper = Color(0xFFE39A6B);
 
   // Supporting Semantic Colors

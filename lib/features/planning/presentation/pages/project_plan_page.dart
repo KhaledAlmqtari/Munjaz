@@ -64,7 +64,7 @@ class ProjectPlanPage extends GetView<ProjectPlanController> {
                 Expanded(
                   child: ListView.separated(
                     itemCount: controller.phases.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 16),
+                    separatorBuilder: (_, _) => const SizedBox(height: 16),
                     itemBuilder: (ctx, idx) {
                       // ✅ استخدام PlanPhaseModel مباشرة (وليس Map)
                       final phase = controller.phases[idx];

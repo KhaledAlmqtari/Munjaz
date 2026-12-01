@@ -12,9 +12,11 @@ import '../../../../core/storage/local_preferences.dart';
 /// 4. إذا فشل الـ API → يبقى على البيانات التجريبية بدون أي رسالة خطأ
 class ClientDashboardController extends GetxController {
   final ApiRepository _repo = ApiRepository();
-  final isLoading = false.obs; // false: نعرض البيانات فوراً
+  final isLoading = true.obs;
+  final hasError = false.obs;
+  final errorMessage = ''.obs;
   final userName = ''.obs;
-  final stats = <String, dynamic>{}.obs;
+  final stats = <String, dynamic>{'total': 0, 'active': 0, 'pending': 0, 'completed': 0}.obs;
   final recentProjects = <dynamic>[].obs;
   final allProjects = <dynamic>[].obs;
   final agentActivities = <dynamic>[].obs;
@@ -26,110 +28,39 @@ class ClientDashboardController extends GetxController {
   void onInit() {
     super.onInit();
     userName.value = LocalPreferences.userName ?? 'صاحب المشروع';
-    // 1) اعرض البيانات التجريبية فوراً
-    _loadFallbackData();
-    // 2) حاول تحديثها من الـ API في الخلفية بهدوء
-    _fetchFromApiSilently();
+    loadDashboard();
   }
 
-  /// جلب البيانات من الـ API في الخلفية بدون تأثير على التجربة
-  Future<void> _fetchFromApiSilently() async {
+  /// جلب البيانات الحقيقية من الـ API
+  Future<void> loadDashboard() async {
+    isLoading.value = true;
+    hasError.value = false;
+    errorMessage.value = '';
     try {
       final res = await _repo.getClientDashboard();
       if (res['success'] == true && res['data'] != null) {
-        final data = res['data'];
-        stats.value = data['stats'] ?? stats.value;
-        final list = (data['recent_projects'] as List<dynamic>?) ?? [];
-        if (list.isNotEmpty) {
-          recentProjects.value = list;
-          allProjects.value = list;
+        final data = res['data'] as Map<String, dynamic>;
+        final rawStats = data['stats'];
+        if (rawStats is Map) {
+          stats.assignAll(Map<String, dynamic>.from(rawStats));
         }
-        final acts = data['agent_activities'] as List<dynamic>?;
-        if (acts != null && acts.isNotEmpty) {
-          agentActivities.value = acts;
-        }
-        // تحديث اسم المستخدم من الـ API إن توفّر
+        recentProjects.value = (data['recent_projects'] as List<dynamic>?) ?? [];
+        allProjects.value = recentProjects.toList();
+        agentActivities.value = (data['agent_activities'] as List<dynamic>?) ?? [];
         if (data['user_name'] != null) {
-          userName.value = data['user_name'];
+          userName.value = data['user_name'].toString();
         }
       }
+      try {
+        final projectsList = await _repo.getProjects();
+        allProjects.value = projectsList;
+      } catch (_) {}
     } catch (_) {
-      // صمت تام — البيانات التجريبية كافية
+      hasError.value = true;
+      errorMessage.value = 'تعذر تحميل لوحة التحكم، يرجى التحقق من الاتصال بالخادم';
+    } finally {
+      isLoading.value = false;
     }
-  }
-
-  /// إعادة تحميل يدوية (Pull to Refresh)
-  Future<void> loadDashboard() async {
-    isLoading.value = true;
-    _loadFallbackData();
-    await _fetchFromApiSilently();
-    isLoading.value = false;
-  }
-
-  void _loadFallbackData() {
-    stats.value = {
-      'total': 4,
-      'active': 2,
-      'pending': 1,
-      'completed': 1,
-    };
-
-    final seeded = [
-      {
-        'id': 'proj-1',
-        'title': 'تطبيق إدارة العقارات والمستأجرين',
-        'category': 'عقارات وإسكان',
-        'status': 'in_progress',
-        'progress': 65,
-        'budget': 3500.0,
-        'freelancer': 'أحمد محمود',
-        'created_at': '2026-11-20',
-        'description': 'نظام متكامل لإدارة العقود والوحدات العقارية وسندات الصرف والتحصيل مع وكلاء مُنجز.',
-      },
-      {
-        'id': 'proj-2',
-        'title': 'متجر إلكتروني للملابس الذكية',
-        'category': 'تجارة إلكترونية',
-        'status': 'review_required',
-        'progress': 85,
-        'budget': 2800.0,
-        'freelancer': 'سارة خالد',
-        'created_at': '2026-11-25',
-        'description': 'تطبيق متجر تجزئة متكامل مع سلة مشتريات وتتبع الطلبات والدفع الإلكتروني.',
-      },
-      {
-        'id': 'proj-3',
-        'title': 'نظام حجوزات فندقية متطور',
-        'category': 'سياحة وضيافة',
-        'status': 'completed',
-        'progress': 100,
-        'budget': 4200.0,
-        'freelancer': 'عمر التميمي',
-        'created_at': '2026-10-15',
-        'description': 'منصة حجز غرف وأجنحة فندقية مع تقويم تفاعلي وإشعارات تأكيد فورية.',
-      },
-      {
-        'id': 'proj-4',
-        'title': 'منصة تعليم تفاعلية ذكية للأطفال',
-        'category': 'تعليم وتقنية',
-        'status': 'in_progress',
-        'progress': 40,
-        'budget': 3100.0,
-        'freelancer': 'ليلى العمري',
-        'created_at': '2026-11-26',
-        'description': 'تطبيق تفاعلي يضم ألعاباً تعليمية وتمارين ذكاء مع تقارير تقدم لأولياء الأمور.',
-      },
-    ];
-
-    allProjects.value = seeded;
-    recentProjects.value = seeded.take(3).toList();
-
-    agentActivities.value = [
-      {'agent_name': 'RequirementsAgent: تحليل متطلبات المشروع واستخراج الشروط', 'status': 'completed', 'time': '10:30'},
-      {'agent_name': 'PlanningAgent: تفكيك العمل إلى WBS و3 مراحل تسليم', 'status': 'completed', 'time': '10:32'},
-      {'agent_name': 'EstimationAgent: احتساب التكلفة والمدة التقديرية بالمعادلة', 'status': 'completed', 'time': '10:33'},
-      {'agent_name': 'MatchingAgent: ترشيح المستقل الأعلى تطابقاً بنسبة 94%', 'status': 'completed', 'time': '10:35'},
-    ];
   }
 
   List<dynamic> get filteredProjects {

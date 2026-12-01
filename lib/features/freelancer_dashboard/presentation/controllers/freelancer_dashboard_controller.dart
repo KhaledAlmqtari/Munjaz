@@ -14,14 +14,15 @@ import '../../../../core/storage/local_preferences.dart';
 class FreelancerDashboardController extends GetxController {
   final ApiRepository _api = ApiRepository();
 
-  // ✅ isLoading = false: تظهر لوحة التحكم فوراً بدون انتظار
-  final isLoading = false.obs;
+  final isLoading = true.obs;
+  final hasError = false.obs;
+  final errorMessage = ''.obs;
   final userName = ''.obs;
   final completedProjectsCount = 0.obs;
   final activeProjectsCount = 0.obs;
   final totalEarnings = 0.0.obs;
-  final rating = 4.9.obs;
-  final onTimeRate = 96.obs;
+  final rating = 0.0.obs;
+  final onTimeRate = 0.obs;
 
   // قوائم الدعوات والمشاريع النشطة
   final invitations = <Map<String, dynamic>>[].obs;
@@ -30,93 +31,37 @@ class FreelancerDashboardController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // تحميل اسم المستخدم من التفضيلات المحلية
     userName.value = LocalPreferences.userName ?? 'المستقل المهني';
-
-    // ✅ تحميل البيانات المحلية فوراً (لا انتظار)
-    _loadFallbackData();
-
-    // ✅ محاولة تحديث من API في الخلفية بصمت
-    _fetchFromApiSilently();
+    loadDashboard();
   }
 
-  /// تحميل بيانات لوحة التحكم الافتراضية (تظهر فوراً)
-  void _loadFallbackData() {
-    // إحصائيات المستقل
-    rating.value = 4.9;
-    completedProjectsCount.value = 12;
-    activeProjectsCount.value = 2;
-    totalEarnings.value = 8400.0;
-    onTimeRate.value = 96;
-
-    // قائمة الدعوات المعلقة
-    invitations.value = [
-      {
-        'id': 'opp_01',
-        'title': 'تطوير تطبيق تجارة إلكترونية متكامل لمتاجر التجزئة',
-        'description': 'المشروع يشمل بناء تطبيق متجر بالكامل بواسطة Flutter مع لوحة تحكم متقدمة، وربط بوابات الدفع.',
-        'budget': 2400.0,
-        'estimated_days': 25,
-        'match_score': 0.94,
-        'client_name': 'شركة الوادي للتقنية',
-      },
-      {
-        'id': 'opp_02',
-        'title': 'نظام حجز وتتبع مواعيد عيادات طبية',
-        'description': 'تطبيق جوال مخصص للمرضى والأطباء مع جدول مواعيد تفاعلي وإشعارات فورية.',
-        'budget': 1800.0,
-        'estimated_days': 18,
-        'match_score': 0.88,
-        'client_name': 'مجموعة الشفاء الطبية',
-      },
-    ];
-
-    // قائمة المشاريع النشطة
-    activeProjects.value = [
-      {
-        'id': 'proj-1',
-        'title': 'تطبيق إدارة العقارات والمستأجرين',
-        'client_name': 'سارة أحمد',
-        'progress': 65,
-        'deadline': 'بعد 4 أيام',
-        'status': 'IN_PROGRESS',
-      },
-      {
-        'id': 'proj-2',
-        'title': 'منصة التعليم الإلكتروني التفاعلية',
-        'client_name': 'مؤسسة الرياض التعليمية',
-        'progress': 30,
-        'deadline': 'بعد 12 يوم',
-        'status': 'IN_PROGRESS',
-      },
-    ];
-  }
-
-  /// محاولة جلب بيانات حقيقية من الـ API — تعمل في الخلفية بصمت تام
-  Future<void> _fetchFromApiSilently() async {
+  /// جلب بيانات حقيقية من الـ API
+  Future<void> loadDashboard() async {
+    isLoading.value = true;
+    hasError.value = false;
+    errorMessage.value = '';
     try {
       final res = await _api.getFreelancerDashboard();
       if (res['success'] == true && res['data'] != null) {
-        final data = res['data'];
+        final data = res['data'] as Map<String, dynamic>;
         userName.value = data['user_name'] ?? (LocalPreferences.userName ?? 'المستقل المهني');
-        rating.value = (data['rating'] as num?)?.toDouble() ?? 4.9;
-        completedProjectsCount.value = (data['completed_projects_count'] as num?)?.toInt() ?? 12;
-        activeProjectsCount.value = (data['active_projects_count'] as num?)?.toInt() ?? 2;
-        totalEarnings.value = (data['total_earnings'] as num?)?.toDouble() ?? 8400.0;
-        onTimeRate.value = (data['on_time_rate'] as num?)?.toInt() ?? 96;
+        rating.value = (data['rating'] as num?)?.toDouble() ?? 0.0;
+        completedProjectsCount.value = (data['completed_projects_count'] as num?)?.toInt() ?? 0;
+        activeProjectsCount.value = (data['active_projects_count'] as num?)?.toInt() ?? 0;
+        totalEarnings.value = (data['total_earnings'] as num?)?.toDouble() ?? 0.0;
+        onTimeRate.value = (data['on_time_rate'] as num?)?.toInt() ?? 0;
 
-        final invList = data['invitations'] as List<dynamic>?;
-        if (invList != null) {
-          invitations.value = invList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        }
+        final invList = data['invitations'] as List<dynamic>? ?? [];
+        invitations.value = invList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
-        final actList = data['active_projects'] as List<dynamic>?;
-        if (actList != null) {
-          activeProjects.value = actList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        }
+        final actList = data['active_projects'] as List<dynamic>? ?? [];
+        activeProjects.value = actList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
       }
     } catch (_) {
-      // فشل الـ API → البيانات المحلية محملة مسبقاً، لا داعي لأي إجراء
+      hasError.value = true;
+      errorMessage.value = 'تعذر تحميل لوحة تحكم المستقل، يرجى المحاولة مجدداً';
+    } finally {
+      isLoading.value = false;
     }
   }
 
@@ -126,9 +71,6 @@ class FreelancerDashboardController extends GetxController {
   void goToPerformance() => Get.toNamed(AppRoutes.freelancerPerformance);
   void goToProfileSetup() => Get.toNamed(AppRoutes.freelancerProfileSetup);
 
-  /// alias للصفحات التي تستدعي loadDashboard (مثل RefreshIndicator)
-  Future<void> loadDashboard() async => _fetchFromApiSilently();
-
   void goToChat(String projectId, [String? title]) {
     Get.toNamed(AppRoutes.projectChat, arguments: {'projectId': projectId, 'projectTitle': title});
   }
@@ -137,29 +79,26 @@ class FreelancerDashboardController extends GetxController {
     Get.toNamed(AppRoutes.projectWorkspace, arguments: {'projectId': projectId, 'title': title});
   }
 
-  /// قبول دعوة مشروع (رسالة فورية + API في الخلفية)
+  /// قبول دعوة مشروع عبر الـ API
   Future<void> acceptInvitation(String id) async {
-    // تحديث فوري للواجهة
-    invitations.removeWhere((item) => item['id'] == id);
-    activeProjectsCount.value++;
-    Get.snackbar('تم القبول ✓', 'تم قبول الدعوة وبدء مساحة العمل المشتركة', snackPosition: SnackPosition.BOTTOM);
-
-    // إرسال للـ API في الخلفية بصمت
     try {
       await _api.respondOpportunity(id, 'accepted');
-    } catch (_) {}
+      Get.snackbar('تم القبول ✓', 'تم قبول الدعوة وبدء مساحة العمل المشتركة', snackPosition: SnackPosition.BOTTOM);
+      await loadDashboard();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر قبول الدعوة، يرجى المحاولة مجدداً', snackPosition: SnackPosition.BOTTOM);
+    }
   }
 
-  /// رفض دعوة مشروع (تحديث فوري + API في الخلفية)
+  /// رفض دعوة مشروع عبر الـ API
   Future<void> declineInvitation(String id) async {
-    // تحديث فوري للواجهة
-    invitations.removeWhere((item) => item['id'] == id);
-    Get.snackbar('تم الاعتذار', 'تم تسجيل اعتذارك عن تنفيذ المشروع', snackPosition: SnackPosition.BOTTOM);
-
-    // إرسال للـ API في الخلفية بصمت
     try {
       await _api.respondOpportunity(id, 'declined');
-    } catch (_) {}
+      Get.snackbar('تم الاعتذار', 'تم تسجيل اعتذارك عن تنفيذ المشروع', snackPosition: SnackPosition.BOTTOM);
+      await loadDashboard();
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر تسجيل الاعتذار، يرجى المحاولة مجدداً', snackPosition: SnackPosition.BOTTOM);
+    }
   }
 }
 

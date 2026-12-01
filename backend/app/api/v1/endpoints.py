@@ -1,6 +1,7 @@
 import hashlib
+import random
 from typing import List, Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
@@ -14,6 +15,7 @@ from app.models.entities import (
 )
 from app.schemas.contracts import (
     UserRegister, UserLogin, PasswordResetRequest, PasswordResetConfirm,
+    OtpSendRequest, OtpVerifyRequest, OtpPasswordResetRequest,
     UserProfileUpdate, PasswordChangeRequest,
     ProjectCreate, ProjectUpdate, AnswersSubmission,
     FreelancerProfileCreate, FreelancerProfileUpdate,
@@ -24,10 +26,23 @@ from app.agents.orchestrator import AIOrchestrator
 
 router = APIRouter(prefix="/api/v1")
 
-# ==================== Authentication Helpers ====================
+# In-memory OTP store: email -> {otp, expires_at, verified, attempts}
+_OTP_STORE: Dict[str, Dict[str, Any]] = {}
+
+# ==================== Authentication & Audit Helpers ====================
 
 def hash_password(pwd: str) -> str:
     return hashlib.sha256(pwd.encode('utf-8')).hexdigest()
+
+def record_audit_log(db: Session, actor_id: Optional[str], action: str, entity_type: str, entity_id: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None):
+    log = AuditLog(
+        actor_id=actor_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        metadata_json=metadata or {}
+    )
+    db.add(log)
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     auth_header = request.headers.get("Authorization")
@@ -35,28 +50,43 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         token = auth_header[7:].strip()
         user_id = None
         if token.startswith("user_"):
-            user_id = token.replace("user_", "")
+            user_id = token.replace("user_", "", 1)
         elif token.startswith("mock_jwt_token_"):
-            user_id = token.replace("mock_jwt_token_", "")
-        elif token and token != "local_token_mock" and token != "offline_token":
+            user_id = token.replace("mock_jwt_token_", "", 1)
+        elif token and token not in ("local_token_mock", "offline_token") and not token.startswith("demo_"):
             user_id = token
 
         if user_id:
             user = db.query(User).filter(User.id == user_id).first()
             if user:
+                if user.status == "suspended":
+                    raise HTTPException(status_code=403, detail="تم تعليق هذا الحساب، يرجى التواصل مع الإدارة")
                 return user
 
-    # Fallback to demo client if unauthenticated in preview mode
-    user = db.query(User).first()
-    if not user:
-        raise HTTPException(status_code=401, detail="يرجى تسجيل الدخول أولاً")
-    return user
+    raise HTTPException(status_code=401, detail="يرجى تسجيل الدخول أولاً")
 
-def get_optional_user(request: Request, db: Session = Depends(get_db)) -> Optional[User]:
-    try:
-        return get_current_user(request, db)
-    except Exception:
-        return None
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    if (current_user.role or "").lower() != "admin":
+        raise HTTPException(status_code=403, detail="صلاحية المدير مطلوبة لهذا الإجراء")
+    return current_user
+
+def verify_project_participant(project: Project, current_user: User, db: Session) -> bool:
+    role = (current_user.role or "").lower()
+    if role == "admin":
+        return True
+    if project.client_id == current_user.id:
+        return True
+    fl = current_user.freelancer_profile
+    if fl:
+        if project.assigned_freelancer_id == fl.id:
+            return True
+        inv = db.query(ProjectInvitation).filter(
+            ProjectInvitation.project_id == project.id,
+            ProjectInvitation.freelancer_id == fl.id
+        ).first()
+        if inv:
+            return True
+    return False
 
 # ==================== 1. المصادقة والمستخدمين (Auth) ====================
 
@@ -68,6 +98,9 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="البريد الإلكتروني مسجل مسبقاً")
 
     role_clean = payload.role.strip().lower()
+    if role_clean not in ("client", "freelancer"):
+        raise HTTPException(status_code=403, detail="لا يمكن إنشاء حساب بهذا الدور عبر التسجيل العام")
+
     user = User(
         full_name=payload.full_name.strip(),
         email=email_clean,
@@ -116,12 +149,12 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=401, detail="بيانات الدخول غير صحيحة")
 
+    if user.status == "suspended":
+        raise HTTPException(status_code=403, detail="تم تعليق هذا الحساب، يرجى التواصل مع الإدارة")
+
     input_hash = hash_password(payload.password)
-    # Support backward-compatible hashed_ prefix or direct hash match
     if user.password_hash != input_hash and user.password_hash != f"hashed_{payload.password}":
-        # Allow ND@2005 for seed demo accounts if hash doesn't match
-        if payload.password != "ND@2005" and not user.password_hash.startswith("hashed_"):
-            raise HTTPException(status_code=401, detail="بيانات الدخول غير صحيحة")
+        raise HTTPException(status_code=401, detail="بيانات الدخول غير صحيحة")
 
     return {
         "success": True,
@@ -185,18 +218,62 @@ def change_password(payload: PasswordChangeRequest, current_user: User = Depends
 
 @router.post("/auth/recover-password")
 def recover_password(payload: PasswordResetRequest, db: Session = Depends(get_db)):
-    return {
-        "success": True,
-        "message": "تم إرسال رمز التحقق إلى بريدك الإلكتروني",
-        "mock_code": "123456"
-    }
+    return send_otp(OtpSendRequest(email=payload.email), db)
 
 @router.post("/auth/reset-password")
 def reset_password(payload: PasswordResetConfirm, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.strip().lower()).first()
+    return reset_password_otp(
+        OtpPasswordResetRequest(email=payload.email, otp=payload.code, new_password=payload.new_password),
+        db
+    )
+
+@router.post("/auth/send-otp")
+def send_otp(payload: OtpSendRequest, db: Session = Depends(get_db)):
+    email_clean = payload.email.strip().lower()
+    otp = str(random.randint(100000, 999999))
+    _OTP_STORE[email_clean] = {
+        "otp": otp,
+        "expires_at": datetime.utcnow() + timedelta(minutes=5),
+        "verified": False,
+        "attempts": 0,
+    }
+    return {
+        "success": True,
+        "message": "تم إرسال رمز التحقق إلى بريدك الإلكتروني (صالح لمدة 5 دقائق)"
+    }
+
+@router.post("/auth/verify-otp")
+def verify_otp(payload: OtpVerifyRequest):
+    email_clean = payload.email.strip().lower()
+    entry = _OTP_STORE.get(email_clean)
+    if not entry:
+        raise HTTPException(status_code=400, detail="لم يتم إرسال رمز تحقق لهذا البريد")
+    if datetime.utcnow() > entry["expires_at"]:
+        _OTP_STORE.pop(email_clean, None)
+        raise HTTPException(status_code=400, detail="انتهت صلاحية رمز التحقق، يرجى إعادة الإرسال")
+    entry["attempts"] += 1
+    if entry["attempts"] > 5:
+        _OTP_STORE.pop(email_clean, None)
+        raise HTTPException(status_code=429, detail="تم تجاوز عدد المحاولات المسموح بها")
+    if payload.otp.strip() != entry["otp"]:
+        raise HTTPException(status_code=400, detail="رمز التحقق غير صحيح")
+    entry["verified"] = True
+    return {"success": True, "message": "تم التحقق من الرمز بنجاح"}
+
+@router.post("/auth/reset-password-otp")
+def reset_password_otp(payload: OtpPasswordResetRequest, db: Session = Depends(get_db)):
+    email_clean = payload.email.strip().lower()
+    entry = _OTP_STORE.get(email_clean)
+    if not entry or not entry.get("verified") or payload.otp.strip() != entry.get("otp"):
+        raise HTTPException(status_code=400, detail="يرجى التحقق من رمز OTP أولاً")
+    if datetime.utcnow() > entry["expires_at"]:
+        _OTP_STORE.pop(email_clean, None)
+        raise HTTPException(status_code=400, detail="انتهت صلاحية رمز التحقق")
+    user = db.query(User).filter(User.email == email_clean).first()
     if user:
         user.password_hash = hash_password(payload.new_password)
         db.commit()
+    _OTP_STORE.pop(email_clean, None)
     return {"success": True, "message": "تم تحديث كلمة المرور بنجاح"}
 
 # ==================== 2. لوحة العميل والمشاريع (Client) ====================
@@ -323,10 +400,12 @@ def list_projects(current_user: User = Depends(get_current_user), db: Session = 
     return {"success": True, "data": results}
 
 @router.get("/projects/{id}")
-def get_project_details(id: str, db: Session = Depends(get_db)):
+def get_project_details(id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = db.query(Project).filter(Project.id == id).first()
     if not p:
         raise HTTPException(status_code=404, detail="المشروع غير موجود")
+    if not verify_project_participant(p, current_user, db) and p.status not in ("ready_for_matching", "freelancer_invited"):
+        raise HTTPException(status_code=403, detail="غير مصرح لك بالوصول إلى هذا المشروع")
 
     freelancer_name = "غير معين"
     freelancer_specialty = "مطور ومستقل"
@@ -540,16 +619,29 @@ def send_invitation(id: str, payload: ProjectInvitationCreate, current_user: Use
     project = db.query(Project).filter(Project.id == id).first()
     if not project:
         raise HTTPException(status_code=404, detail="المشروع غير موجود")
-    
-    # Check if invitation already exists
+    if project.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="فقط صاحب المشروع يمكنه إرسال دعوة")
+    if project.status in ("in_progress", "completed", "cancelled"):
+        raise HTTPException(status_code=400, detail="لا يمكن إرسال دعوة في حالة المشروع الحالية")
+
+    fl_profile = db.query(FreelancerProfile).filter(FreelancerProfile.id == payload.freelancer_id).first()
+    if not fl_profile:
+        raise HTTPException(status_code=404, detail="ملف المستقل غير موجود")
+
+    # Prevent duplicate pending invitations
     existing = db.query(ProjectInvitation).filter(
         ProjectInvitation.project_id == id,
         ProjectInvitation.freelancer_id == payload.freelancer_id
     ).first()
 
     if existing:
+        if existing.status == "pending":
+            raise HTTPException(status_code=400, detail="تم إرسال دعوة معلقة لهذا المستقل مسبقاً")
+        if existing.status == "accepted":
+            raise HTTPException(status_code=400, detail="قبل المستقل هذه الدعوة بالفعل")
         existing.status = "pending"
         existing.message = payload.message or existing.message
+        existing.responded_at = None
         invitation = existing
     else:
         invitation = ProjectInvitation(
@@ -562,10 +654,10 @@ def send_invitation(id: str, payload: ProjectInvitationCreate, current_user: Use
         db.add(invitation)
 
     project.status = "freelancer_invited"
+    record_audit_log(db, current_user.id, "send_invitation", "project_invitation", project.id, {"freelancer_id": payload.freelancer_id})
 
     # Send Real Notification to the invited Freelancer
-    fl_profile = db.query(FreelancerProfile).filter(FreelancerProfile.id == payload.freelancer_id).first()
-    if fl_profile and fl_profile.user_id:
+    if fl_profile.user_id:
         notif = Notification(
             user_id=fl_profile.user_id,
             type="invitation",
@@ -577,6 +669,29 @@ def send_invitation(id: str, payload: ProjectInvitationCreate, current_user: Use
 
     db.commit()
     return {"success": True, "message": "تم إرسال الدعوة إلى المستقل بنجاح وإشعاره بالطلب"}
+
+@router.post("/projects/{id}/invitations/{inv_id}/cancel")
+def cancel_invitation(id: str, inv_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == id).first()
+    if not project or project.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="غير مصرح لك بإلغاء هذه الدعوة")
+    inv = db.query(ProjectInvitation).filter(ProjectInvitation.id == inv_id, ProjectInvitation.project_id == id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="الدعوة غير موجودة")
+    if inv.status != "pending":
+        raise HTTPException(status_code=400, detail="لا يمكن إلغاء دعوة تم الرد عليها")
+    inv.status = "cancelled"
+    inv.responded_at = datetime.utcnow()
+    other_pending = db.query(ProjectInvitation).filter(
+        ProjectInvitation.project_id == id,
+        ProjectInvitation.id != inv_id,
+        ProjectInvitation.status == "pending"
+    ).count()
+    if other_pending == 0 and project.status == "freelancer_invited":
+        project.status = "ready_for_matching"
+    record_audit_log(db, current_user.id, "cancel_invitation", "project_invitation", inv.id)
+    db.commit()
+    return {"success": True, "message": "تم إلغاء الدعوة بنجاح"}
 
 @router.get("/projects/{id}/report")
 def get_final_report(id: str, db: Session = Depends(get_db)):
@@ -600,6 +715,7 @@ def get_quality_report(id: str, db: Session = Depends(get_db)):
             "score": float(qr.quality_score),
             "coverage_percentage": float(qr.coverage_percentage),
             "status": qr.status,
+            "is_approved": bool(qr.is_approved),
             "issues": qr.issues_json or [],
             "warnings": qr.warnings_json or []
         }
@@ -630,22 +746,42 @@ def review_deliverable(id: str, payload: DeliverableReview, current_user: User =
     d = db.query(Deliverable).filter(Deliverable.id == id).first()
     if not d:
         raise HTTPException(status_code=404, detail="التسليم غير موجود")
+    if d.project and d.project.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="فقط صاحب المشروع يمكنه مراجعة المخرجات")
+    if payload.status not in ("approved", "revision_requested"):
+        raise HTTPException(status_code=400, detail="حالة المراجعة غير صالحة")
+
     d.status = payload.status
     d.notes = payload.notes
+    task = db.query(Task).filter(Task.id == d.task_id).first()
+
     if payload.status == "approved":
-        task = db.query(Task).filter(Task.id == d.task_id).first()
         if task:
             task.status = "completed"
+        if d.project:
+            all_tasks = db.query(Task).filter(Task.project_id == d.project_id).all()
+            if all_tasks and all(t.status == "completed" for t in all_tasks):
+                d.project.status = "completed"
+            else:
+                d.project.status = "in_progress"
+    elif payload.status == "revision_requested":
+        if task:
+            task.status = "in_progress"
+        if d.project:
+            d.project.status = "revision_requested"
+
+    record_audit_log(db, current_user.id, f"deliverable_{payload.status}", "deliverable", d.id, {"project_id": d.project_id})
 
     # Notify freelancer if assigned
     if d.project and d.project.assigned_freelancer_id:
         fl = db.query(FreelancerProfile).filter(FreelancerProfile.id == d.project.assigned_freelancer_id).first()
         if fl and fl.user_id:
+            status_ar = "تم اعتماد المخرج ✓" if payload.status == "approved" else "مطلوب تعديل على المخرج"
             notif = Notification(
                 user_id=fl.user_id,
                 type="deliverable_review",
-                title=f"مراجعة المخرج: {payload.status}",
-                body=f"تم تحديث حالة المخرج لمشروع {d.project.title} إلى: {payload.status}",
+                title=status_ar,
+                body=f"قام العميل بمراجعة مخرج مشروع {d.project.title}: {payload.notes or status_ar}",
                 related_id=d.project_id
             )
             db.add(notif)
@@ -782,25 +918,58 @@ def get_opportunities(current_user: User = Depends(get_current_user), db: Sessio
     fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
     fl_id = fl.id if fl else None
 
-    # Projects available or where invited
-    projects = db.query(Project).filter(Project.status.in_(["ready_for_matching", "freelancer_invited", "in_progress"])).all()
+    # Direct invitations for this freelancer
+    my_invs = db.query(ProjectInvitation).filter(ProjectInvitation.freelancer_id == fl_id).all() if fl_id else []
+    inv_by_proj = {inv.project_id: inv for inv in my_invs}
+
+    # Open projects ready for matching or invited to this freelancer
+    projects = db.query(Project).filter(
+        (Project.status == "ready_for_matching") |
+        (Project.id.in_(list(inv_by_proj.keys())))
+    ).order_by(Project.created_at.desc()).all()
+
     results = []
     for p in projects:
-        # Check if freelancer has invitation
-        inv = db.query(ProjectInvitation).filter(ProjectInvitation.project_id == p.id, ProjectInvitation.freelancer_id == fl_id).first() if fl_id else None
+        inv = inv_by_proj.get(p.id)
+        # Skip projects already assigned to a different freelancer
+        if p.assigned_freelancer_id and p.assigned_freelancer_id != fl_id:
+            continue
+        if p.status in ("completed", "cancelled"):
+            continue
+        if inv and inv.status in ("declined", "cancelled", "expired"):
+            continue
+
+        version = db.query(ProjectVersion).filter(ProjectVersion.project_id == p.id, ProjectVersion.status == "active").first()
+        est = db.query(Estimate).filter(Estimate.version_id == version.id).first() if version else None
+        match_rec = db.query(MatchResult).filter(MatchResult.version_id == version.id, MatchResult.freelancer_id == fl_id).first() if (version and fl_id) else None
+
+        phases = db.query(ProjectPhase).filter(ProjectPhase.project_id == p.id).order_by(ProjectPhase.order_index).all()
+        phases_data = []
+        for ph in phases:
+            t_count = db.query(Task).filter(Task.phase_id == ph.id).count()
+            phases_data.append({
+                "title": ph.title,
+                "duration": f"{ph.estimated_days} أيام",
+                "tasks": t_count,
+            })
 
         results.append({
             "id": p.id,
             "invitation_id": inv.id if inv else None,
+            "is_direct_invitation": inv is not None,
+            "invitation_status": inv.status if inv else None,
+            "invitation_message": inv.message if inv else None,
             "title": p.title,
             "description": p.description,
             "category": p.category,
-            "budget": float(p.budget_max) if p.budget_max else 2500.0,
-            "currency": p.currency,
-            "estimated_days": 21,
-            "match_score": 0.92,
+            "budget": float(p.budget_max) if p.budget_max else (float(p.budget_min) if p.budget_min else 0.0),
+            "currency": p.currency or "USD",
+            "estimated_days": est.suggested_duration_days if est else 14,
+            "match_score": (float(match_rec.score) / 100.0 if float(match_rec.score) > 1 else float(match_rec.score)) if match_rec else 0.85,
+            "match_reasons": match_rec.reasons_json if (match_rec and match_rec.reasons_json) else [],
             "client_name": p.client.full_name if p.client else "صاحب المشروع",
-            "skills": ["Flutter", "Dart", "GetX", "REST API", "PostgreSQL"],
+            "skills": fl.skills if (fl and fl.skills) else ["Flutter", "Dart", "REST API"],
+            "phases": phases_data,
             "status": inv.status if inv else p.status
         })
 
@@ -809,50 +978,74 @@ def get_opportunities(current_user: User = Depends(get_current_user), db: Sessio
 @router.post("/opportunities/{id}/respond")
 @router.post("/invitations/{id}/respond")
 def respond_opportunity(id: str, payload: InvitationAction, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
+    if payload.status not in ("accepted", "declined"):
+        raise HTTPException(status_code=400, detail="حالة الرد يجب أن تكون accepted أو declined")
 
-    # Search by invitation id or project id
+    fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
+    if not fl:
+        raise HTTPException(status_code=403, detail="يجب أن يكون لديك ملف مستقل للرد على الفرص")
+
     inv = db.query(ProjectInvitation).filter(ProjectInvitation.id == id).first()
-    if not inv and fl:
+    if not inv:
         inv = db.query(ProjectInvitation).filter(
             ProjectInvitation.project_id == id,
             ProjectInvitation.freelancer_id == fl.id
         ).first()
 
-    project = None
     if inv:
-        inv.status = payload.status
-        inv.responded_at = datetime.utcnow()
+        if inv.freelancer_id != fl.id:
+            raise HTTPException(status_code=403, detail="هذه الدعوة ليست موجهة لك")
+        if inv.status != "pending":
+            raise HTTPException(status_code=400, detail=f"تم الرد على هذه الدعوة مسبقاً ({inv.status})")
         project = inv.project
     else:
         project = db.query(Project).filter(Project.id == id).first()
+        if not project:
+            raise HTTPException(status_code=404, detail="الفرصة أو الدعوة غير موجودة")
 
-    if project:
-        if payload.status == "accepted":
-            project.status = "in_progress"
-            if fl:
-                project.assigned_freelancer_id = fl.id
+    if project.assigned_freelancer_id and project.assigned_freelancer_id != fl.id:
+        raise HTTPException(status_code=400, detail="تم إسناد هذا المشروع لمستقل آخر بالفعل")
 
-            # Create Real Notification for Client
-            notif = Notification(
-                user_id=project.client_id,
-                type="invitation_accepted",
-                title="تم قبول طلب العمل",
-                body=f"قام المستقل {current_user.full_name} بقبول طلب العمل لمشروع: {project.title}",
-                related_id=project.id
-            )
-            db.add(notif)
-        elif payload.status == "declined":
+    if inv:
+        inv.status = payload.status
+        inv.responded_at = datetime.utcnow()
+
+    if payload.status == "accepted":
+        project.status = "in_progress"
+        project.assigned_freelancer_id = fl.id
+        # Cancel any other pending invitations on this project
+        db.query(ProjectInvitation).filter(
+            ProjectInvitation.project_id == project.id,
+            ProjectInvitation.freelancer_id != fl.id,
+            ProjectInvitation.status == "pending"
+        ).update({"status": "expired", "responded_at": datetime.utcnow()})
+
+        notif = Notification(
+            user_id=project.client_id,
+            type="invitation_accepted",
+            title="تم قبول طلب العمل",
+            body=f"قام المستقل {current_user.full_name} بقبول طلب العمل لمشروع: {project.title}",
+            related_id=project.id
+        )
+        db.add(notif)
+    elif payload.status == "declined":
+        other_pending = db.query(ProjectInvitation).filter(
+            ProjectInvitation.project_id == project.id,
+            ProjectInvitation.freelancer_id != fl.id,
+            ProjectInvitation.status == "pending"
+        ).count()
+        if other_pending == 0 and not project.assigned_freelancer_id:
             project.status = "ready_for_matching"
-            notif = Notification(
-                user_id=project.client_id,
-                type="invitation_declined",
-                title="اعتذار عن طلب العمل",
-                body=f"اعتذر المستقل {current_user.full_name} عن تنفيذ مشروع: {project.title}",
-                related_id=project.id
-            )
-            db.add(notif)
+        notif = Notification(
+            user_id=project.client_id,
+            type="invitation_declined",
+            title="اعتذار عن طلب العمل",
+            body=f"اعتذر المستقل {current_user.full_name} عن تنفيذ مشروع: {project.title}",
+            related_id=project.id
+        )
+        db.add(notif)
 
+    record_audit_log(db, current_user.id, f"invitation_{payload.status}", "project", project.id, {"freelancer_id": fl.id})
     db.commit()
     return {"success": True, "message": f"تم تسجيل الرد بنجاح: {payload.status}"}
 
@@ -861,14 +1054,10 @@ def get_freelancer_tasks(current_user: User = Depends(get_current_user), db: Ses
     fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
     fl_id = fl.id if fl else None
 
-    # Tasks from projects assigned to freelancer, or all open project tasks if none assigned
     assigned_projs = db.query(Project).filter(Project.assigned_freelancer_id == fl_id).all() if fl_id else []
     proj_ids = [p.id for p in assigned_projs]
 
-    if proj_ids:
-        tasks = db.query(Task).filter(Task.project_id.in_(proj_ids)).all()
-    else:
-        tasks = db.query(Task).limit(10).all()
+    tasks = db.query(Task).filter(Task.project_id.in_(proj_ids)).all() if proj_ids else []
 
     return {
         "success": True,
@@ -883,40 +1072,72 @@ def get_freelancer_tasks(current_user: User = Depends(get_current_user), db: Ses
                 "priority": t.priority,
                 "status": t.status.upper(),
                 "estimated_hours": float(t.estimated_hours) if t.estimated_hours else 8.0,
-                "deliverable": t.deliverable
+                "deliverable": t.deliverable,
+                "acceptance_criteria": t.acceptance_criteria or []
             }
             for t in tasks
         ]
     }
+
+@router.put("/tasks/{id}/status")
+def update_task_status(id: str, payload: TaskStatusUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    task = db.query(Task).filter(Task.id == id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="المهمة غير موجودة")
+    fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
+    if not task.project or not fl or task.project.assigned_freelancer_id != fl.id:
+        raise HTTPException(status_code=403, detail="غير مصرح لك بتعديل هذه المهمة")
+
+    new_status = payload.status.strip().lower()
+    if new_status not in ("todo", "in_progress", "in_review"):
+        raise HTTPException(status_code=400, detail="لا يمكن إكمال المهمة مباشرة بدون اعتماد المخرج من العميل")
+
+    task.status = new_status
+    record_audit_log(db, current_user.id, "task_status_updated", "task", task.id, {"status": new_status})
+
+    notif = Notification(
+        user_id=task.project.client_id,
+        type="task_updated",
+        title="تحديث حالة مهمة",
+        body=f"قام {current_user.full_name} بتحديث حالة المهمة ({task.title}) إلى {new_status}",
+        related_id=task.project_id
+    )
+    db.add(notif)
+    db.commit()
+    return {"success": True, "message": f"تم تحديث حالة المهمة إلى {new_status}", "data": {"id": task.id, "status": task.status.upper()}}
 
 @router.post("/tasks/{id}/deliverables")
 def submit_task_deliverable(id: str, payload: DeliverableSubmit, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     task = db.query(Task).filter(Task.id == id).first()
     if not task:
         raise HTTPException(status_code=404, detail="المهمة غير موجودة")
-    
+    fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
+    if not task.project or not fl or task.project.assigned_freelancer_id != fl.id:
+        raise HTTPException(status_code=403, detail="غير مصرح لك برفع مخرج لهذه المهمة")
+
+    prev_count = db.query(Deliverable).filter(Deliverable.task_id == task.id).count()
     deliverable = Deliverable(
         project_id=task.project_id,
         task_id=task.id,
         uploaded_by=current_user.id,
         file_name=payload.file_name,
         file_size=payload.file_size or "2.0 MB",
+        version=prev_count + 1,
         notes=payload.notes,
         status="pending"
     )
     db.add(deliverable)
     task.status = "in_review"
-    if task.project:
-        task.project.status = "submitted"
-        # Notify Client
-        notif = Notification(
-            user_id=task.project.client_id,
-            type="deliverable_submitted",
-            title="تسليم مخرج هندسي جديد",
-            body=f"قام المستقل {current_user.full_name} برفع مخرج للمهمة: {task.title}",
-            related_id=task.project_id
-        )
-        db.add(notif)
+    task.project.status = "submitted"
+    notif = Notification(
+        user_id=task.project.client_id,
+        type="deliverable_submitted",
+        title="تسليم مخرج هندسي جديد",
+        body=f"قام المستقل {current_user.full_name} برفع مخرج للمهمة: {task.title}",
+        related_id=task.project_id
+    )
+    db.add(notif)
+    record_audit_log(db, current_user.id, "deliverable_submitted", "deliverable", task.id, {"version": prev_count + 1})
 
     db.commit()
     return {"success": True, "message": "تم رفع المخرج وإرساله للمراجعة بنجاح"}
@@ -924,23 +1145,42 @@ def submit_task_deliverable(id: str, payload: DeliverableSubmit, current_user: U
 @router.get("/freelancer/performance")
 def get_freelancer_performance(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     fl = db.query(FreelancerProfile).filter(FreelancerProfile.user_id == current_user.id).first()
-    completed = db.query(Project).filter(Project.assigned_freelancer_id == (fl.id if fl else ""), Project.status == "completed").count()
+    fl_id = fl.id if fl else None
+
+    completed_projs = db.query(Project).filter(Project.assigned_freelancer_id == fl_id, Project.status == "completed").all() if fl_id else []
+    active_projs = db.query(Project).filter(Project.assigned_freelancer_id == fl_id, Project.status.in_(["in_progress", "submitted", "revision_requested"])).all() if fl_id else []
+    all_proj_ids = [p.id for p in completed_projs + active_projs]
+
+    tasks = db.query(Task).filter(Task.project_id.in_(all_proj_ids)).all() if all_proj_ids else []
+    completed_tasks = sum(1 for t in tasks if t.status == "completed")
+
+    deliverables = db.query(Deliverable).filter(Deliverable.project_id.in_(all_proj_ids)).all() if all_proj_ids else []
+    reviewed_deliverables = [d for d in deliverables if d.status in ("approved", "revision_requested")]
+    approved_deliverables = [d for d in deliverables if d.status == "approved"]
+
+    has_sufficient_data = len(completed_projs) > 0 or len(reviewed_deliverables) > 0
+    qa_rate = round((len(approved_deliverables) / len(reviewed_deliverables)) * 100, 1) if reviewed_deliverables else None
+    on_time_rate = round((completed_tasks / len(tasks)) * 100, 1) if tasks else None
+    total_earnings = sum(float(p.budget_max or p.budget_min or 0.0) for p in completed_projs)
 
     return {
         "success": True,
         "data": {
-            "completed_projects": max(completed, 14),
-            "on_time_delivery_rate": 97.5,
-            "quality_approval_rate": 95.0,
-            "total_earnings": 4850.0,
-            "currency": "USD",
-            "client_satisfaction": float(fl.rating or 4.9) if fl else 4.9,
+            "has_sufficient_data": has_sufficient_data,
+            "completed_projects": len(completed_projs),
+            "active_projects": len(active_projs),
+            "completed_tasks": completed_tasks,
+            "total_tasks": len(tasks),
+            "on_time_delivery_rate": on_time_rate,
+            "quality_approval_rate": qa_rate,
+            "total_earnings": total_earnings,
+            "currency": fl.currency if fl else "USD",
+            "client_satisfaction": float(fl.rating) if (fl and fl.rating and len(completed_projs) > 0) else None,
             "monthly_trend": [
-                {"month": "أغسطس", "tasks": 8},
-                {"month": "سبتمبر", "tasks": 12},
-                {"month": "أكتوبر", "tasks": 15},
-                {"month": "نوفمبر", "tasks": 18}
-            ]
+                {"month": "المهام المكتملة", "tasks": completed_tasks},
+                {"month": "قيد التنفيذ", "tasks": sum(1 for t in tasks if t.status == "in_progress")},
+                {"month": "قيد المراجعة", "tasks": sum(1 for t in tasks if t.status == "in_review")},
+            ] if tasks else []
         }
     }
 
@@ -948,18 +1188,25 @@ def get_freelancer_performance(current_user: User = Depends(get_current_user), d
 
 @router.get("/conversations")
 def get_conversations(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """استرجاع كافة المحادثات الخاصة بالمستخدم مع آخر رسالة والمشارك الآخر"""
+    """استرجاع كافة المحادثات الخاصة بالمستخدم مع آخر رسالة والمشارك الآخر وعدد غير المقروء"""
     fl = current_user.freelancer_profile
     fl_id = fl.id if fl else None
 
-    # Projects where user is client or assigned freelancer or invited
+    invited_proj_ids = [
+        inv.project_id
+        for inv in db.query(ProjectInvitation).filter(ProjectInvitation.freelancer_id == fl_id).all()
+    ] if fl_id else []
+
     projects = db.query(Project).filter(
         (Project.client_id == current_user.id) |
-        (Project.assigned_freelancer_id == fl_id)
+        (Project.assigned_freelancer_id == fl_id) |
+        (Project.id.in_(invited_proj_ids) if invited_proj_ids else False)
     ).all()
 
-    # Also include projects where user has sent or received messages
-    user_msg_project_ids = [m.project_id for m in db.query(ProjectMessage).filter(ProjectMessage.sender_id == current_user.id).all()]
+    user_msg_project_ids = [
+        m.project_id
+        for m in db.query(ProjectMessage).filter(ProjectMessage.sender_id == current_user.id).all()
+    ]
     if user_msg_project_ids:
         additional_projs = db.query(Project).filter(Project.id.in_(user_msg_project_ids)).all()
         for ap in additional_projs:
@@ -968,17 +1215,15 @@ def get_conversations(current_user: User = Depends(get_current_user), db: Sessio
 
     conversations = []
     for p in projects:
-        # Determine the other party
         other_name = "مستخدم"
         other_role = "CLIENT"
-        if current_user.role == "client":
+        if current_user.id == p.client_id:
             other_role = "FREELANCER"
             if p.assigned_freelancer_id:
                 other_fl = db.query(FreelancerProfile).filter(FreelancerProfile.id == p.assigned_freelancer_id).first()
                 if other_fl and other_fl.user:
                     other_name = other_fl.user.full_name
             else:
-                # check invited freelancer
                 inv = db.query(ProjectInvitation).filter(ProjectInvitation.project_id == p.id).first()
                 if inv and inv.freelancer and inv.freelancer.user:
                     other_name = inv.freelancer.user.full_name
@@ -986,13 +1231,14 @@ def get_conversations(current_user: User = Depends(get_current_user), db: Sessio
                     other_name = "المستقل المرشح"
         else:
             other_role = "CLIENT"
-            if p.client:
-                other_name = p.client.full_name
-            else:
-                other_name = "صاحب المشروع"
+            other_name = p.client.full_name if p.client else "صاحب المشروع"
 
-        # Latest message
         last_msg = db.query(ProjectMessage).filter(ProjectMessage.project_id == p.id).order_by(ProjectMessage.created_at.desc()).first()
+        unread_count = db.query(ProjectMessage).filter(
+            ProjectMessage.project_id == p.id,
+            ProjectMessage.sender_id != current_user.id,
+            ProjectMessage.read_at.is_(None)
+        ).count()
 
         conversations.append({
             "id": p.id,
@@ -1002,13 +1248,31 @@ def get_conversations(current_user: User = Depends(get_current_user), db: Sessio
             "other_user_role": other_role,
             "last_message": last_msg.content if last_msg else "بدأت مساحة العمل للمشروع",
             "last_message_time": last_msg.created_at.strftime("%I:%M %p") if last_msg and last_msg.created_at else "اليوم",
-            "unread_count": 0
+            "unread_count": unread_count
         })
 
     return {"success": True, "data": conversations}
 
 @router.get("/projects/{id}/messages")
 def get_project_messages(id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="المشروع غير موجود")
+    if not verify_project_participant(project, current_user, db):
+        raise HTTPException(status_code=403, detail="غير مصرح لك بالوصول إلى محادثة هذا المشروع")
+
+    # Mark incoming unread messages as read
+    unread_msgs = db.query(ProjectMessage).filter(
+        ProjectMessage.project_id == id,
+        ProjectMessage.sender_id != current_user.id,
+        ProjectMessage.read_at.is_(None)
+    ).all()
+    if unread_msgs:
+        now = datetime.utcnow()
+        for um in unread_msgs:
+            um.read_at = now
+        db.commit()
+
     messages = db.query(ProjectMessage).filter(ProjectMessage.project_id == id).order_by(ProjectMessage.created_at.asc()).all()
 
     return {
@@ -1020,6 +1284,7 @@ def get_project_messages(id: str, current_user: User = Depends(get_current_user)
                 "sender_name": m.sender_name,
                 "sender_role": m.sender.role.upper() if m.sender else "CLIENT",
                 "content": m.content,
+                "is_read": m.read_at is not None,
                 "created_at": m.created_at.isoformat() if m.created_at else None,
                 "time": m.created_at.strftime("%I:%M %p") if m.created_at else "الآن",
                 "is_me": (m.sender_id == current_user.id)
@@ -1031,6 +1296,13 @@ def get_project_messages(id: str, current_user: User = Depends(get_current_user)
 @router.post("/projects/{id}/messages")
 def send_project_message(id: str, payload: MessageSend, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="المشروع غير موجود")
+    if not verify_project_participant(project, current_user, db):
+        raise HTTPException(status_code=403, detail="غير مصرح لك بإرسال رسائل في هذا المشروع")
+    if not payload.content.strip():
+        raise HTTPException(status_code=400, detail="لا يمكن إرسال رسالة فارغة")
+
     msg = ProjectMessage(
         project_id=id,
         sender_id=current_user.id,
@@ -1042,27 +1314,24 @@ def send_project_message(id: str, payload: MessageSend, current_user: User = Dep
 
     # Determine recipient and send real notification
     recipient_id = None
-    if project:
-        if current_user.id == project.client_id:
-            # Client sent to Freelancer
-            if project.assigned_freelancer_id:
-                fl = db.query(FreelancerProfile).filter(FreelancerProfile.id == project.assigned_freelancer_id).first()
-                if fl:
-                    recipient_id = fl.user_id
-            else:
-                inv = db.query(ProjectInvitation).filter(ProjectInvitation.project_id == project.id).first()
-                if inv and inv.freelancer:
-                    recipient_id = inv.freelancer.user_id
+    if current_user.id == project.client_id:
+        if project.assigned_freelancer_id:
+            fl = db.query(FreelancerProfile).filter(FreelancerProfile.id == project.assigned_freelancer_id).first()
+            if fl:
+                recipient_id = fl.user_id
         else:
-            # Freelancer sent to Client
-            recipient_id = project.client_id
+            inv = db.query(ProjectInvitation).filter(ProjectInvitation.project_id == project.id).first()
+            if inv and inv.freelancer:
+                recipient_id = inv.freelancer.user_id
+    else:
+        recipient_id = project.client_id
 
     if recipient_id and recipient_id != current_user.id:
         notif = Notification(
             user_id=recipient_id,
             type="chat_message",
             title=f"رسالة جديدة من {current_user.full_name}",
-            body=payload.content[:120],
+            body=payload.content.strip()[:120],
             related_id=id
         )
         db.add(notif)
@@ -1076,7 +1345,10 @@ def send_project_message(id: str, payload: MessageSend, current_user: User = Dep
             "id": msg.id,
             "sender_id": msg.sender_id,
             "sender_name": msg.sender_name,
+            "sender_role": (current_user.role or "client").upper(),
             "content": msg.content,
+            "is_read": False,
+            "created_at": msg.created_at.isoformat() if msg.created_at else None,
             "time": msg.created_at.strftime("%I:%M %p") if msg.created_at else "الآن",
             "is_me": True
         }
@@ -1125,7 +1397,7 @@ def mark_all_notifications_read(current_user: User = Depends(get_current_user), 
 # ==================== 7. لوحة الإدارة ومراقبة النظام (Admin) ====================
 
 @router.get("/admin/dashboard")
-def get_admin_dashboard(db: Session = Depends(get_db)):
+def get_admin_dashboard(admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
     total_users = db.query(User).count()
     total_clients = db.query(User).filter(User.role == "client").count()
     total_freelancers = db.query(User).filter(User.role == "freelancer").count()
@@ -1133,6 +1405,7 @@ def get_admin_dashboard(db: Session = Depends(get_db)):
     total_agent_runs = db.query(AgentRun).count()
     failed_runs = db.query(AgentRun).filter(AgentRun.status == "failed").count()
 
+    recent_projects = db.query(Project).order_by(Project.created_at.desc()).limit(6).all()
     return {
         "success": True,
         "data": {
@@ -1142,13 +1415,23 @@ def get_admin_dashboard(db: Session = Depends(get_db)):
             "projects": total_projects,
             "agent_runs": total_agent_runs,
             "failed_runs": failed_runs,
-            "system_health": "100% Operational"
+            "system_health": "100% Operational" if failed_runs == 0 else f"{max(0, 100 - failed_runs * 5)}% Operational",
+            "recent_projects": [
+                {
+                    "id": p.id,
+                    "title": p.title,
+                    "client": p.client.full_name if p.client else "صاحب المشروع",
+                    "status": (p.status or "draft").upper(),
+                    "budget": float(p.budget_max or p.budget_min or 0.0)
+                }
+                for p in recent_projects
+            ]
         }
     }
 
 @router.get("/admin/users")
-def get_admin_users(db: Session = Depends(get_db)):
-    users = db.query(User).all()
+def get_admin_users(admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    users = db.query(User).order_by(User.created_at.desc()).all()
     return {
         "success": True,
         "data": [
@@ -1156,8 +1439,9 @@ def get_admin_users(db: Session = Depends(get_db)):
                 "id": u.id,
                 "name": u.full_name,
                 "email": u.email,
-                "role": u.role,
+                "role": (u.role or "client").upper(),
                 "status": u.status,
+                "is_active": u.status == "active",
                 "created_at": u.created_at.strftime("%Y-%m-%d") if u.created_at else None
             }
             for u in users
@@ -1165,17 +1449,46 @@ def get_admin_users(db: Session = Depends(get_db)):
     }
 
 @router.post("/admin/users/{id}/status")
-def toggle_user_status(id: str, db: Session = Depends(get_db)):
+def toggle_user_status(id: str, admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
     u = db.query(User).filter(User.id == id).first()
     if not u:
         raise HTTPException(status_code=404, detail="المستخدم غير موجود")
     u.status = "suspended" if u.status == "active" else "active"
+    record_audit_log(db, admin_user.id, "toggle_user_status", "user", u.id, {"new_status": u.status})
     db.commit()
-    return {"success": True, "new_status": u.status}
+    return {"success": True, "new_status": u.status, "is_active": u.status == "active"}
+
+@router.get("/admin/projects")
+def get_admin_projects(admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    projects = db.query(Project).order_by(Project.created_at.desc()).all()
+    return {
+        "success": True,
+        "data": [
+            {
+                "id": p.id,
+                "title": p.title,
+                "client": p.client.full_name if p.client else "صاحب المشروع",
+                "status": (p.status or "draft").upper(),
+                "budget": float(p.budget_max or p.budget_min or 0.0),
+                "created_at": p.created_at.strftime("%Y-%m-%d") if p.created_at else None
+            }
+            for p in projects
+        ]
+    }
+
+@router.post("/admin/projects/{id}/status")
+def toggle_admin_project_status(id: str, admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    p = db.query(Project).filter(Project.id == id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="المشروع غير موجود")
+    p.status = "cancelled" if p.status != "cancelled" else "in_progress"
+    record_audit_log(db, admin_user.id, "toggle_project_status", "project", p.id, {"new_status": p.status})
+    db.commit()
+    return {"success": True, "new_status": p.status.upper()}
 
 @router.get("/admin/agent-runs")
-def get_admin_agent_runs(db: Session = Depends(get_db)):
-    runs = db.query(AgentRun).order_by(AgentRun.started_at.desc()).limit(20).all()
+def get_admin_agent_runs(admin_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    runs = db.query(AgentRun).order_by(AgentRun.started_at.desc()).limit(30).all()
     return {
         "success": True,
         "data": [
@@ -1183,7 +1496,8 @@ def get_admin_agent_runs(db: Session = Depends(get_db)):
                 "id": r.id,
                 "agent_name": r.agent_name,
                 "version": r.version,
-                "status": r.status,
+                "status": (r.status or "completed").upper(),
+                "quality_status": r.quality_status,
                 "started_at": r.started_at.strftime("%Y-%m-%d %H:%M:%S") if r.started_at else None,
                 "error_code": r.error_code
             }

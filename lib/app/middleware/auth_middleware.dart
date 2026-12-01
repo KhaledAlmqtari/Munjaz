@@ -36,17 +36,33 @@ class AuthMiddleware extends GetMiddleware {
 
     // إذا كان المستخدم مسجلاً وحاول الوصول لصفحة login أو register → أعد توجيهه للوحة التحكم
     if (isAuth && (route == RouteNames.login || route == RouteNames.register)) {
-      // مقارنة غير حساسة لحالة الأحرف: 'client' == 'CLIENT' == 'Client'
+      return _dashboardForRole(LocalPreferences.userRole);
+    }
+
+    // التحقق من صلاحية الدور للوصول للمسار المطلوب
+    if (isAuth && route != null) {
       final role = (LocalPreferences.userRole ?? 'client').toLowerCase().trim();
-      if (role == 'admin') {
-        return const RouteSettings(name: RouteNames.adminDashboard);
-      } else if (role == 'freelancer') {
-        return const RouteSettings(name: RouteNames.freelancerDashboard);
-      } else {
-        return const RouteSettings(name: RouteNames.clientDashboard);
+      if (route.startsWith('/admin') && role != 'admin') {
+        return _dashboardForRole(role);
+      }
+      if (route.startsWith('/freelancer') && role != 'freelancer' && role != 'admin') {
+        return _dashboardForRole(role);
+      }
+      if (route.startsWith('/client') && role != 'client' && role != 'admin') {
+        return _dashboardForRole(role);
       }
     }
 
     return null; // لا إعادة توجيه — المسار مسموح به
+  }
+
+  RouteSettings _dashboardForRole(String? rawRole) {
+    final role = (rawRole ?? 'client').toLowerCase().trim();
+    if (role == 'admin') {
+      return const RouteSettings(name: RouteNames.adminDashboard);
+    } else if (role == 'freelancer') {
+      return const RouteSettings(name: RouteNames.freelancerDashboard);
+    }
+    return const RouteSettings(name: RouteNames.clientDashboard);
   }
 }

@@ -40,8 +40,7 @@ class MatchItemModel {
 class MatchingController extends GetxController {
   final ApiRepository _repo = ApiRepository();
 
-  // ✅ isLoading = false: تظهر الشاشة فوراً بدون انتظار
-  final isLoading = false.obs;
+  final isLoading = true.obs;
   final hasError = false.obs;
   final errorMessage = ''.obs;
   final matches = <MatchItemModel>[].obs;
@@ -50,96 +49,52 @@ class MatchingController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // استخراج معرف المشروع من المعاملات
     final args = Get.arguments as Map<String, dynamic>?;
-    projectId = args?['projectId']?.toString() ?? 'proj-1';
-
-    // ✅ تحميل قائمة المستقلين المحلية فوراً (لا انتظار)
-    _loadSeedMatches();
-
-    // ✅ محاولة تحديث من API في الخلفية بصمت
-    _fetchFromApiSilently();
+    projectId = args?['projectId']?.toString() ?? '';
+    runMatching();
   }
 
-  /// تحميل قائمة المستقلين المقترحين الافتراضية (تظهر فوراً)
-  void _loadSeedMatches() {
-    matches.value = [
-      MatchItemModel(
-        freelancerId: 'fl_01',
-        freelancerName: 'أحمد محمود السالمي',
-        title: 'مطور تطبيقات Flutter أول',
-        overallScore: 0.94,
-        skillsScore: 0.96,
-        experienceScore: 0.88,
-        timelinessScore: 0.97,
-        rating: 4.9,
-        hourlyRate: 35.0,
-        rationale: 'خبرة 5 سنوات في Flutter مع 18 مشروعاً مكتملاً ونسبة التزام بالموعد 97%',
-      ),
-      MatchItemModel(
-        freelancerId: 'fl_02',
-        freelancerName: 'سارة أحمد المهندس',
-        title: 'مهندسة Mobile وBackend متكاملة',
-        overallScore: 0.87,
-        skillsScore: 0.85,
-        experienceScore: 0.90,
-        timelinessScore: 0.92,
-        rating: 4.7,
-        hourlyRate: 42.0,
-        rationale: 'خبرة واسعة في Clean Architecture وFastAPI مع سجل استثنائي في مشاريع مشابهة',
-      ),
-      MatchItemModel(
-        freelancerId: 'fl_03',
-        freelancerName: 'خالد عبدالله النبهاني',
-        title: 'متخصص Flutter & Firebase',
-        overallScore: 0.82,
-        skillsScore: 0.88,
-        experienceScore: 0.78,
-        timelinessScore: 0.85,
-        rating: 4.5,
-        hourlyRate: 28.0,
-        rationale: 'سعر تنافسي ومهارات Flutter عالية مع خبرة في مشاريع التجارة الإلكترونية',
-      ),
-    ];
-  }
-
-  /// محاولة جلب نتائج مطابقة حقيقية من الـ API — تعمل في الخلفية بصمت تام
-  Future<void> _fetchFromApiSilently() async {
+  /// جلب نتائج مطابقة حقيقية من الـ API
+  Future<void> runMatching() async {
+    if (projectId.isEmpty) {
+      isLoading.value = false;
+      hasError.value = true;
+      errorMessage.value = 'معرف المشروع غير متوفر';
+      return;
+    }
+    isLoading.value = true;
+    hasError.value = false;
+    errorMessage.value = '';
     try {
       final raw = await _repo.getMatches(projectId);
-      if (raw.isNotEmpty) {
-        matches.value = raw.map((item) {
-          final m = item as Map<String, dynamic>;
-          final scoreNum = m['score'] ?? m['overall_score'] ?? 88;
-          final scoreDouble = (scoreNum is num) ? (scoreNum > 1 ? scoreNum / 100.0 : scoreNum.toDouble()) : 0.88;
-          final reasonsList = m['reasons'] as List<dynamic>?;
-          final rationaleText = (reasonsList != null && reasonsList.isNotEmpty)
-              ? reasonsList.join(' • ')
-              : (m['rationale'] ?? 'تطابق عالي مع معايير المشروع');
+      matches.value = raw.map((item) {
+        final m = item as Map<String, dynamic>;
+        final scoreNum = m['score'] ?? m['overall_score'] ?? 0;
+        final scoreDouble = (scoreNum is num) ? (scoreNum > 1 ? scoreNum / 100.0 : scoreNum.toDouble()) : 0.0;
+        final reasonsList = m['reasons'] as List<dynamic>?;
+        final rationaleText = (reasonsList != null && reasonsList.isNotEmpty)
+            ? reasonsList.join(' • ')
+            : (m['rationale']?.toString() ?? 'تطابق مع معايير المشروع');
 
-          return MatchItemModel(
-            freelancerId: m['freelancer_id']?.toString() ?? 'fl_1',
-            freelancerName: m['name'] ?? m['freelancer_name'] ?? 'مستقل مهني',
-            title: m['headline'] ?? m['title'] ?? 'مطور برمجيات',
-            overallScore: scoreDouble,
-            skillsScore: 0.95,
-            experienceScore: 0.90,
-            timelinessScore: 0.96,
-            rating: (m['rating'] as num?)?.toDouble() ?? 4.9,
-            hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 35.0,
-            rationale: rationaleText,
-          );
-        }).toList();
-      }
+        return MatchItemModel(
+          freelancerId: m['freelancer_id']?.toString() ?? '',
+          freelancerName: m['name'] ?? m['freelancer_name'] ?? 'مستقل مهني',
+          title: m['headline'] ?? m['title'] ?? 'مطور برمجيات',
+          overallScore: scoreDouble,
+          skillsScore: scoreDouble,
+          experienceScore: 0.85,
+          timelinessScore: 0.90,
+          rating: (m['rating'] as num?)?.toDouble() ?? 4.8,
+          hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 30.0,
+          rationale: rationaleText,
+        );
+      }).toList();
     } catch (_) {
-      // فشل الـ API → البيانات المحلية محملة مسبقاً، لا داعي لأي إجراء
+      hasError.value = true;
+      errorMessage.value = 'تعذر تحميل نتائج المطابقة، يرجى المحاولة مجدداً';
+    } finally {
+      isLoading.value = false;
     }
-  }
-
-  /// alias للصفحات التي تستدعي runMatching (مثل AppErrorView onRetry)
-  Future<void> runMatching() async {
-    _loadSeedMatches();
-    _fetchFromApiSilently();
   }
 
   /// الانتقال إلى صفحة تفاصيل المستقل

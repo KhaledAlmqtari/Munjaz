@@ -8,71 +8,42 @@ import '../../../../core/services/api_repository.dart';
 /// يبدأ فوراً بأنيميشن التحليل بدون انتظار الـ API.
 class AgentsWorkspaceController extends GetxController {
   final ApiRepository _repo = ApiRepository();
-  final isLoading = false.obs;
+  final isLoading = true.obs;
   final agentRuns = <dynamic>[].obs;
-  final currentAgentIndex = 0.obs; // الوكيل النشط حالياً
+  final currentAgentIndex = 0.obs;
   final isAnalysisComplete = false.obs;
   late final String projectId;
   late final String projectTitle;
-
-  // وكلاء الذكاء الاصطناعي الخمسة المحددون في الوثيقة
-  final _agents = [
-    {'name': 'RequirementsAgent', 'label': 'وكيل استخراج المتطلبات', 'icon': '📋', 'status': 'pending'},
-    {'name': 'PlanningAgent', 'label': 'وكيل التخطيط والـ WBS', 'icon': '📐', 'status': 'pending'},
-    {'name': 'EstimationAgent', 'label': 'وكيل تقدير التكلفة والمدة', 'icon': '💰', 'status': 'pending'},
-    {'name': 'MatchingAgent', 'label': 'وكيل مطابقة المستقلين', 'icon': '🤝', 'status': 'pending'},
-    {'name': 'QualityAgent', 'label': 'وكيل فحص الجودة', 'icon': '✅', 'status': 'pending'},
-  ];
 
   @override
   void onInit() {
     super.onInit();
     final args = Get.arguments as Map<String, dynamic>?;
-    projectId = args?['projectId'] ?? 'proj-demo';
-    projectTitle = args?['projectTitle'] ?? 'مشروعك';
-
-    // 1) ابدأ بالوكلاء كـ pending
-    agentRuns.value = List.from(_agents);
-
-    // 2) ابدأ أنيميشن الوكلاء فوراً
-    _startAgentSimulation();
-
-    // 3) اجلب بيانات حقيقية في الخلفية
-    _fetchFromApiSilently();
+    projectId = args?['projectId']?.toString() ?? '';
+    projectTitle = args?['projectTitle']?.toString() ?? 'مشروعك';
+    loadAgentWorkspace();
   }
 
-  /// محاكاة تشغيل الوكلاء بتسلسل زمني طبيعي
-  Future<void> _startAgentSimulation() async {
-    for (int i = 0; i < _agents.length; i++) {
-      currentAgentIndex.value = i;
-      // تحديث حالة الوكيل الحالي إلى "running"
-      _updateAgentStatus(i, 'running');
-      await Future.delayed(const Duration(milliseconds: 900));
-      // تحديث حالته إلى "completed"
-      _updateAgentStatus(i, 'completed');
+  Future<void> loadAgentWorkspace() async {
+    if (projectId.isEmpty) {
+      isLoading.value = false;
+      return;
     }
-    isAnalysisComplete.value = true;
-  }
-
-  void _updateAgentStatus(int index, String status) {
-    if (index < agentRuns.length) {
-      final updated = Map<String, dynamic>.from(agentRuns[index] as Map);
-      updated['status'] = status;
-      agentRuns[index] = updated;
-      agentRuns.refresh();
-    }
-  }
-
-  Future<void> _fetchFromApiSilently() async {
+    isLoading.value = true;
     try {
       final res = await _repo.getAgentWorkspace(projectId);
-      final runs = res['runs'] as List<dynamic>?;
-      if (runs != null && runs.isNotEmpty) {
-        agentRuns.value = runs;
-        isAnalysisComplete.value = true;
-      }
+      final runs = res['runs'] as List<dynamic>? ?? [];
+      agentRuns.value = runs.map((r) {
+        final m = Map<String, dynamic>.from(r as Map);
+        m['label'] ??= m['agent_name'];
+        return m;
+      }).toList();
+      isAnalysisComplete.value = runs.isNotEmpty &&
+          runs.every((r) => (r['status'] ?? '').toString().toLowerCase() == 'completed');
     } catch (_) {
-      // صمت تام — الأنيميشن المحلي كافٍ
+      Get.snackbar('خطأ', 'تعذر جلب حالة الوكلاء من الخادم');
+    } finally {
+      isLoading.value = false;
     }
   }
 

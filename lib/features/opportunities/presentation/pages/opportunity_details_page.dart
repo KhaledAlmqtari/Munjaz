@@ -105,10 +105,26 @@ class OpportunityDetailsPage extends GetView<OpportunitiesController> {
             const SizedBox(height: AppSpacing.xl),
 
             // Action
-            AppButton(
-              text: 'تقديم العرض والالتزام بالخطة',
-              icon: Icons.send_rounded,
-              onPressed: () => controller.applyForOpportunity(opp),
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    text: 'الاعتذار',
+                    icon: Icons.close_rounded,
+                    type: ButtonType.secondary,
+                    onPressed: () => controller.declineOpportunity(opp),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  flex: 2,
+                  child: AppButton(
+                    text: 'قبول والالتزام بالخطة',
+                    icon: Icons.check_circle_outline_rounded,
+                    onPressed: () => controller.applyForOpportunity(opp),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.md),
           ],

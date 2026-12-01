@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import engine, Base, SessionLocal
 from app.core.seed import seed_database
@@ -7,6 +8,16 @@ from app.api.v1.endpoints import router as api_v1_router
 
 # 1. Create tables in PostgreSQL (or fallback DB)
 Base.metadata.create_all(bind=engine)
+
+# Ensure read_at column exists on project_messages for existing databases
+with engine.begin() as conn:
+    try:
+        conn.execute(text("ALTER TABLE project_messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP"))
+    except Exception:
+        try:
+            conn.execute(text("ALTER TABLE project_messages ADD COLUMN read_at DATETIME"))
+        except Exception:
+            pass
 
 # 2. Seed default users, profiles, and demo catalog
 with SessionLocal() as db:

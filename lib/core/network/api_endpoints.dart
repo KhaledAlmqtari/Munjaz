@@ -5,22 +5,28 @@ abstract final class ApiEndpoints {
   /// الـ IP يتغير تلقائياً:
   /// - المحاكي (Emulator): 10.0.2.2 يوجّه لـ localhost الكمبيوتر
   /// - جهاز حقيقي USB/Wi-Fi: IP الكمبيوتر على الشبكة المحلية
-  static String get baseUrl {
+  static String? activeBaseUrl;
+
+  static List<String> get candidateBaseUrls {
+    const customUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+    if (customUrl.isNotEmpty) return [customUrl];
     if (!kIsWeb) {
       try {
         if (Platform.isAndroid) {
-          // للجهاز الحقيقي: IP الكمبيوتر على الشبكة المحلية
-          // للمحاكي: استخدم 10.0.2.2
-          // ملاحظة: غيّر هذا الـ IP إذا تغيرت شبكتك
-          const isRealDevice = bool.fromEnvironment('REAL_DEVICE', defaultValue: true);
-          if (isRealDevice) {
-            return 'http://192.168.8.151:8000/api/v1'; // IP الكمبيوتر على Wi-Fi
-          }
-          return 'http://10.0.2.2:8000/api/v1'; // للمحاكي
+          return const [
+            'http://localhost:8000/api/v1',
+            'http://192.168.8.151:8000/api/v1',
+            'http://10.0.2.2:8000/api/v1',
+          ];
         }
       } catch (_) {}
     }
-    return 'http://localhost:8000/api/v1';
+    return const ['http://localhost:8000/api/v1'];
+  }
+
+  static String get baseUrl {
+    if (activeBaseUrl != null) return activeBaseUrl!;
+    return candidateBaseUrls.first;
   }
 
   // Auth
@@ -59,6 +65,7 @@ abstract final class ApiEndpoints {
   static const String opportunities = '/freelancer/opportunities';
   static String respondOpportunity(String id) => '/opportunities/$id/respond';
   static const String freelancerTasks = '/freelancer/tasks';
+  static String updateTaskStatus(String id) => '/tasks/$id/status';
   static String submitTaskDeliverable(String id) => '/tasks/$id/deliverables';
   static const String freelancerPerformance = '/freelancer/performance';
 
@@ -66,6 +73,8 @@ abstract final class ApiEndpoints {
   static const String adminDashboard = '/admin/dashboard';
   static const String adminUsers = '/admin/users';
   static String toggleUserStatus(String id) => '/admin/users/$id/status';
+  static const String adminProjects = '/admin/projects';
+  static String toggleProjectStatus(String id) => '/admin/projects/$id/status';
   static const String adminAgentRuns = '/admin/agent-runs';
 
   // Shared

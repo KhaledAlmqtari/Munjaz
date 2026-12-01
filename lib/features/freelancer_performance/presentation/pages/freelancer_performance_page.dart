@@ -1,23 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../../core/services/api_repository.dart';
 import '../../../../core/theme/tokens/app_colors.dart';
 import '../../../../core/theme/tokens/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/responsive_scaffold.dart';
 
 class FreelancerPerformanceController extends GetxController {
-  final overallRating = 4.9.obs;
-  final onTimeRate = 97.obs;
-  final qaApprovalRate = 94.obs;
-  final totalProjects = 14.obs;
-  final totalEarnings = 4850.0.obs;
+  final ApiRepository _api = ApiRepository();
+  final isLoading = true.obs;
+  final hasSufficientData = false.obs;
+  final overallRating = RxnDouble();
+  final onTimeRate = RxnDouble();
+  final qaApprovalRate = RxnDouble();
+  final totalProjects = 0.obs;
+  final totalEarnings = 0.0.obs;
+  final monthlyAnalytics = <Map<String, dynamic>>[].obs;
 
-  final monthlyAnalytics = [
-    {'month': 'يناير', 'earnings': 850, 'projects': 2},
-    {'month': 'فبراير', 'earnings': 1200, 'projects': 3},
-    {'month': 'مارس', 'earnings': 1400, 'projects': 4},
-    {'month': 'أبريل', 'earnings': 1400, 'projects': 5},
-  ].obs;
+  @override
+  void onInit() {
+    super.onInit();
+    loadPerformance();
+  }
+
+  Future<void> loadPerformance() async {
+    isLoading.value = true;
+    try {
+      final data = await _api.getFreelancerPerformance();
+      hasSufficientData.value = data['has_sufficient_data'] == true;
+      overallRating.value = (data['client_satisfaction'] as num?)?.toDouble();
+      onTimeRate.value = (data['on_time_delivery_rate'] as num?)?.toDouble();
+      qaApprovalRate.value = (data['quality_approval_rate'] as num?)?.toDouble();
+      totalProjects.value = (data['completed_projects'] as num?)?.toInt() ?? 0;
+      totalEarnings.value = (data['total_earnings'] as num?)?.toDouble() ?? 0.0;
+      final trend = data['monthly_trend'] as List<dynamic>? ?? [];
+      monthlyAnalytics.value = trend.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {
+      hasSufficientData.value = false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
 }
 
 class FreelancerPerformanceBinding extends Bindings {
@@ -51,19 +74,42 @@ class FreelancerPerformancePage extends GetView<FreelancerPerformanceController>
                     children: [
                       const Icon(Icons.star, color: AppColors.warningAmber, size: 28),
                       const SizedBox(width: 6),
-                      Text('${controller.overallRating.value}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppColors.primaryCopper)),
-                      const Text(' / 5.0', style: TextStyle(fontSize: 16, color: Colors.grey)),
+                      Obx(() => Text(
+                        controller.overallRating.value != null
+                            ? '${controller.overallRating.value}'
+                            : 'لا توجد بيانات كافية',
+                        style: TextStyle(
+                          fontSize: controller.overallRating.value != null ? 32 : 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryCopper,
+                        ),
+                      )),
+                      Obx(() => controller.overallRating.value != null
+                          ? const Text(' / 5.0', style: TextStyle(fontSize: 16, color: Colors.grey))
+                          : const SizedBox.shrink()),
                     ],
                   ),
                   const Divider(height: 24),
-                  Row(
+                  Obx(() => Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _MetricItem(label: 'الالتزام بالموعد', value: '${controller.onTimeRate.value}%', color: AppColors.infoBlue),
-                      _MetricItem(label: 'موافقة الجودة QA', value: '${controller.qaApprovalRate.value}%', color: AppColors.successGreen),
-                      _MetricItem(label: 'المشاريع الناجحة', value: '${controller.totalProjects.value}', color: AppColors.primaryCopper),
+                      _MetricItem(
+                        label: 'الالتزام بالموعد',
+                        value: controller.onTimeRate.value != null ? '${controller.onTimeRate.value}%' : 'غير متاح',
+                        color: AppColors.infoBlue,
+                      ),
+                      _MetricItem(
+                        label: 'موافقة الجودة QA',
+                        value: controller.qaApprovalRate.value != null ? '${controller.qaApprovalRate.value}%' : 'غير متاح',
+                        color: AppColors.successGreen,
+                      ),
+                      _MetricItem(
+                        label: 'المشاريع المكتملة',
+                        value: '${controller.totalProjects.value}',
+                        color: AppColors.primaryCopper,
+                      ),
                     ],
-                  ),
+                  )),
                 ],
               ),
             ),

@@ -187,6 +187,10 @@ class ApiRepository {
     return res.data['data'] ?? [];
   }
 
+  Future<void> updateTaskStatus(String taskId, String status) async {
+    await _client.put(ApiEndpoints.updateTaskStatus(taskId), data: {'status': status});
+  }
+
   Future<void> submitDeliverable(String taskId, String fileName, String? notes) async {
     await _client.post(ApiEndpoints.submitTaskDeliverable(taskId), data: {
       'task_id': taskId,
@@ -213,6 +217,15 @@ class ApiRepository {
 
   Future<void> toggleUserStatus(String userId) async {
     await _client.post(ApiEndpoints.toggleUserStatus(userId));
+  }
+
+  Future<List<dynamic>> getAdminProjects() async {
+    final res = await _client.get(ApiEndpoints.adminProjects);
+    return res.data['data'] ?? [];
+  }
+
+  Future<void> toggleProjectStatus(String projectId) async {
+    await _client.post(ApiEndpoints.toggleProjectStatus(projectId));
   }
 
   Future<List<dynamic>> getAdminAgentRuns() async {

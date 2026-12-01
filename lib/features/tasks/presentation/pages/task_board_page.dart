@@ -37,14 +37,31 @@ class TaskBoardPage extends GetView<TasksController> {
               ],
             ),
             Expanded(
-              child: TabBarView(
-                children: [
-                  _TaskList(tasks: controller.todoTasks, emptyMsg: 'لا توجد مهام قيد الانتظار'),
-                  _TaskList(tasks: controller.inProgressTasks, emptyMsg: 'لا توجد مهام قيد التنفيذ حالياً'),
-                  _TaskList(tasks: controller.inReviewTasks, emptyMsg: 'لا توجد مخرجات بانتظار الاعتماد'),
-                  _TaskList(tasks: controller.completedTasks, emptyMsg: 'لم تكتمل أي مهام بعد'),
-                ],
-              ),
+              child: Obx(() {
+                if (controller.isLoading.value) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (controller.hasError.value) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('تعذر تحميل المهام'),
+                        const SizedBox(height: 8),
+                        TextButton(onPressed: controller.loadTasks, child: const Text('إعادة المحاولة')),
+                      ],
+                    ),
+                  );
+                }
+                return TabBarView(
+                  children: [
+                    _TaskList(tasks: controller.todoTasks, emptyMsg: 'لا توجد مهام قيد الانتظار'),
+                    _TaskList(tasks: controller.inProgressTasks, emptyMsg: 'لا توجد مهام قيد التنفيذ حالياً'),
+                    _TaskList(tasks: controller.inReviewTasks, emptyMsg: 'لا توجد مخرجات بانتظار الاعتماد'),
+                    _TaskList(tasks: controller.completedTasks, emptyMsg: 'لم تكتمل أي مهام بعد'),
+                  ],
+                );
+              }),
             ),
           ],
         ),

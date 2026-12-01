@@ -6,6 +6,7 @@
 
 import 'package:get/get.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/services/api_repository.dart';
 
 /// نموذج مهمة عمل في لوحة Kanban
 class TaskItem {
@@ -30,8 +31,10 @@ class TaskItem {
 
 /// Controller للتحكم في لوحة المهام Kanban
 class TasksController extends GetxController {
-  // ✅ isLoading = false: تظهر لوحة المهام فوراً بدون انتظار
-  final isLoading = false.obs;
+  final ApiRepository _api = ApiRepository();
+
+  final isLoading = true.obs;
+  final hasError = false.obs;
   final selectedFilterStatus = 'ALL'.obs;
   final allTasks = <TaskItem>[].obs;
   final selectedTask = Rxn<TaskItem>();
@@ -39,62 +42,32 @@ class TasksController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    // ✅ تحميل المهام فوراً من البيانات المحلية (لا انتظار)
-    _loadTasks();
+    loadTasks();
   }
 
-  /// alias عام للصفحات التي تستدعي loadTasks مباشرة (مثل زر Refresh)
-  void loadTasks() => _loadTasks();
-
-  /// تحميل قائمة المهام الافتراضية (تظهر فوراً)
-  void _loadTasks() {
-    allTasks.value = [
-      TaskItem(
-        id: 'tsk_01',
-        title: 'تصميم هيكل قاعدة البيانات PostgreSQL ومخطط ERD',
-        description: 'إنشاء الجداول التسعة عشر والعلاقات والمفاتيح الخارجية والفهارس وفق معايير المشروع.',
-        phaseTitle: 'المرحلة 1: التحليل والبنية التحتية',
-        estimatedHours: 12,
-        priority: 'عالية',
-        status: 'COMPLETED',
-      ),
-      TaskItem(
-        id: 'tsk_02',
-        title: 'تطوير واجهات المستخدم لشاشات المصادقة والتسجيل',
-        description: 'بناء واجهات Splash وOnboarding وLogin وRegister وRecovery مع دعم الثيمين الفاتح والداكن.',
-        phaseTitle: 'المرحلة 2: الواجهات الأمامية',
-        estimatedHours: 16,
-        priority: 'عالية',
-        status: 'COMPLETED',
-      ),
-      TaskItem(
-        id: 'tsk_03',
-        title: 'ربط واجهات العميل وطلب المشروع بالـ AI Orchestrator',
-        description: 'تكامل واجهات إدخال المتطلبات والأسئلة التوضيحية مع الـ Endpoints في الـ Backend.',
-        phaseTitle: 'المرحلة 2: الواجهات الأمامية',
-        estimatedHours: 20,
-        priority: 'حرجة',
-        status: 'IN_PROGRESS',
-      ),
-      TaskItem(
-        id: 'tsk_04',
-        title: 'تنفيذ لوحة مهام المستقل التفاعلية ومخرجات العمل',
-        description: 'بناء شاشات إدارة المهام وتسليم المخرجات وفحص الجودة التلقائي.',
-        phaseTitle: 'المرحلة 3: ميزات المستقل وجودة المخرجات',
-        estimatedHours: 14,
-        priority: 'متوسطة',
-        status: 'IN_REVIEW',
-      ),
-      TaskItem(
-        id: 'tsk_05',
-        title: 'إجراء اختبارات الأداء والأمان وتكامل وحدات النظام',
-        description: 'إجراء فحوصات الـ Quality Agent على تغطية المتطلبات والتأكد من استقرار الخوادم.',
-        phaseTitle: 'المرحلة 4: الاختبارات والاعتماد النهائي',
-        estimatedHours: 10,
-        priority: 'عالية',
-        status: 'TODO',
-      ),
-    ];
+  /// جلب المهام الحقيقية المسندة للمستقل من الـ API
+  Future<void> loadTasks() async {
+    isLoading.value = true;
+    hasError.value = false;
+    try {
+      final raw = await _api.getFreelancerTasks();
+      allTasks.value = raw.map((item) {
+        final t = item as Map<String, dynamic>;
+        return TaskItem(
+          id: t['id']?.toString() ?? '',
+          title: t['title']?.toString() ?? 'مهمة',
+          description: t['description']?.toString() ?? '',
+          phaseTitle: t['phase_title']?.toString() ?? 'مرحلة العمل',
+          estimatedHours: (t['estimated_hours'] as num?)?.toInt() ?? 8,
+          priority: t['priority']?.toString() ?? 'متوسطة',
+          status: (t['status'] ?? 'TODO').toString().toUpperCase(),
+        );
+      }).toList();
+    } catch (_) {
+      hasError.value = true;
+    } finally {
+      isLoading.value = false;
+    }
   }
 
   // === فلاتر المهام حسب الحالة ===
@@ -103,11 +76,16 @@ class TasksController extends GetxController {
   List<TaskItem> get inReviewTasks => allTasks.where((t) => t.status == 'IN_REVIEW').toList();
   List<TaskItem> get completedTasks => allTasks.where((t) => t.status == 'COMPLETED').toList();
 
-  /// تحديث حالة مهمة معينة
-  void updateTaskStatus(TaskItem task, String newStatus) {
-    task.status = newStatus;
-    allTasks.refresh(); // إخطار GetX بالتغيير
-    Get.snackbar('تحديث الحالة ✓', 'تم نقل المهمة إلى: $newStatus');
+  /// تحديث حالة مهمة معينة عبر الـ API
+  Future<void> updateTaskStatus(TaskItem task, String newStatus) async {
+    try {
+      await _api.updateTaskStatus(task.id, newStatus.toLowerCase());
+      task.status = newStatus.toUpperCase();
+      allTasks.refresh();
+      Get.snackbar('تحديث الحالة ✓', 'تم نقل المهمة إلى: $newStatus');
+    } catch (_) {
+      Get.snackbar('خطأ', 'لا يمكن تحديث حالة المهمة في الوقت الحالي');
+    }
   }
 
   /// الانتقال لصفحة تفاصيل مهمة معينة
@@ -116,15 +94,20 @@ class TasksController extends GetxController {
     Get.toNamed(AppRoutes.taskDetails, arguments: task);
   }
 
-  /// تسليم مخرج للمهمة ونقلها لمرحلة المراجعة
-  void submitDeliverable({required String taskId, required String fileUrl, required String notes}) {
-    final t = allTasks.firstWhereOrNull((item) => item.id == taskId);
-    if (t != null) {
-      t.status = 'IN_REVIEW';
-      allTasks.refresh();
+  /// تسليم مخرج للمهمة ونقلها لمرحلة المراجعة عبر الـ API
+  Future<void> submitDeliverable({required String taskId, required String fileUrl, required String notes}) async {
+    try {
+      await _api.submitDeliverable(taskId, fileUrl, notes);
+      final t = allTasks.firstWhereOrNull((item) => item.id == taskId);
+      if (t != null) {
+        t.status = 'IN_REVIEW';
+        allTasks.refresh();
+      }
+      Get.back();
+      Get.snackbar('تم التسليم ✓', 'تم رفع المخرج بنجاح وإرساله لمراجعة العميل');
+    } catch (_) {
+      Get.snackbar('خطأ', 'تعذر رفع المخرج، يرجى التحقق من الاتصال والمحاولة مجدداً');
     }
-    Get.back();
-    Get.snackbar('تم التسليم ✓', 'تم رفع المخرج بنجاح وجاري فحصه آلياً عبر وكيل الجودة QA');
   }
 }
 

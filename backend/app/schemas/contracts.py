@@ -21,6 +21,18 @@ class PasswordResetConfirm(BaseModel):
     code: str
     new_password: str
 
+class OtpSendRequest(BaseModel):
+    email: str
+
+class OtpVerifyRequest(BaseModel):
+    email: str
+    otp: str
+
+class OtpPasswordResetRequest(BaseModel):
+    email: str
+    otp: str
+    new_password: str
+
 class UserProfileUpdate(BaseModel):
     full_name: Optional[str] = None
     phone: Optional[str] = None

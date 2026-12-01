@@ -138,33 +138,27 @@ class LoginController extends GetxController {
 
     isLoading.value = true;
     try {
-      // --- محاولة الاتصال بالـ API ---
       final res = await _repo.login(email, pwd);
       await _processAuthResponse(res, fallbackEmail: email);
     } on Exception catch (e) {
-      // --- التحقق مما إذا كان خطأ شبكة أو خادم ---
       final errorStr = e.toString().toLowerCase();
       final isNetworkError = errorStr.contains('socket') ||
           errorStr.contains('connection') ||
           errorStr.contains('timeout') ||
           errorStr.contains('network') ||
           errorStr.contains('refused') ||
-          errorStr.contains('osError');
+          errorStr.contains('oserror');
 
-      if (isNetworkError) {
-        // وضع Demo: عند عدم وجود خادم، نستخدم بيانات محلية بناءً على البريد الإلكتروني
-        await _loginWithDemoMode(email, pwd);
-      } else {
-        // خطأ من الخادم (401, 403, إلخ)
-        Get.snackbar(
-          'خطأ في تسجيل الدخول',
-          'البريد الإلكتروني أو كلمة المرور غير صحيحة',
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: const Color(0xFFC62828),
-          colorText: Colors.white,
-          duration: const Duration(seconds: 4),
-        );
-      }
+      Get.snackbar(
+        isNetworkError ? 'تعذر الاتصال بالخادم' : 'خطأ في تسجيل الدخول',
+        isNetworkError
+            ? 'تحقق من اتصالك بالإنترنت أو تشغيل الخادم ثم أعد المحاولة'
+            : 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFFC62828),
+        colorText: Colors.white,
+        duration: const Duration(seconds: 4),
+      );
     } finally {
       isLoading.value = false;
     }
@@ -172,13 +166,11 @@ class LoginController extends GetxController {
 
   /// معالجة استجابة المصادقة من الـ API
   Future<void> _processAuthResponse(Map<String, dynamic> res, {required String fallbackEmail}) async {
-    // دعم هياكل الاستجابة المختلفة من الـ backend
     final data = res['data'] as Map<String, dynamic>? ?? {};
     final user = data['user'] as Map<String, dynamic>? ??
         data['profile'] as Map<String, dynamic>? ??
         {};
 
-    // استخراج التوكن من أي مكان ممكن في الاستجابة
     final token = (data['token'] ??
             data['access_token'] ??
             res['token'] ??
@@ -187,12 +179,16 @@ class LoginController extends GetxController {
         .toString();
 
     if (token.isEmpty) {
-      // إذا لم يصل توكن، استخدم وضع Demo
-      await _loginWithDemoMode(fallbackEmail, '');
+      Get.snackbar(
+        'خطأ في المصادقة',
+        'لم يتم استلام رمز الجلسة من الخادم، يرجى المحاولة مجدداً',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFFC62828),
+        colorText: Colors.white,
+      );
       return;
     }
 
-    // تطبيع الدور: دائماً lowercase
     final role = (user['role'] ??
             user['user_type'] ??
             res['role'] ??
@@ -209,50 +205,6 @@ class LoginController extends GetxController {
       role: role,
     );
 
-    _navigateByRole(role);
-  }
-
-  /// وضع العرض التوضيحي: تسجيل دخول بدون خادم (Offline Demo)
-  /// يحدد الدور تلقائياً بناءً على البريد الإلكتروني
-  Future<void> _loginWithDemoMode(String email, String password) async {
-    final emailLower = email.toLowerCase();
-    String role = 'client';
-    String name = 'صاحب المشروع';
-
-    if (emailLower.contains('admin')) {
-      role = 'admin';
-      name = 'مدير النظام';
-    } else if (emailLower.contains('freelancer') || emailLower.contains('مستقل')) {
-      role = 'freelancer';
-      name = 'المستقل المهني';
-    } else if (emailLower.contains('client') || emailLower.contains('صاحب')) {
-      role = 'client';
-      name = 'صاحب المشروع';
-    }
-
-    // توكن محلي للعرض التوضيحي
-    final demoToken = 'demo_token_${role}_${DateTime.now().millisecondsSinceEpoch}';
-
-    await LocalPreferences.saveAuth(
-      token: demoToken,
-      userId: 'demo_user_01',
-      name: name,
-      email: email,
-      role: role,
-    );
-
-    // إشعار المستخدم بأنه في وضع العرض التوضيحي
-    Get.snackbar(
-      'وضع العرض التوضيحي',
-      'تعذّر الاتصال بالخادم، جاري تشغيل التطبيق بالبيانات التجريبية',
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: const Color(0xFF1565C0),
-      colorText: Colors.white,
-      duration: const Duration(seconds: 3),
-    );
-
-    // انتظر ظهور الـ snackbar ثم انتقل
-    await Future.delayed(const Duration(milliseconds: 400));
     _navigateByRole(role);
   }
 
@@ -345,12 +297,9 @@ class RegisterController extends GetxController {
           errorStr.contains('osError');
 
       if (isNetworkError) {
-        // وضع Demo عند انعدام الاتصال بالخادم
-        final role = (LocalPreferences.getString('pending_role') ?? 'client').toLowerCase().trim();
-        await _registerWithDemoMode(name: name, email: email, role: role);
+        _showError('تعذر الاتصال بالخادم، يرجى التحقق من الشبكة والمحاولة مجدداً');
       } else {
-        // خطأ من الخادم (409 بريد مكرر، 422 بيانات غير صالحة، إلخ)
-        final errMsg = e.toString().contains('409')
+        final errMsg = e.toString().contains('409') || e.toString().contains('400')
             ? 'البريد الإلكتروني مستخدم بالفعل، يرجى تسجيل الدخول أو استخدام بريد آخر'
             : 'فشل إنشاء الحساب، تأكد من صحة البيانات وحاول مجدداً';
         _showError(errMsg);
@@ -402,12 +351,7 @@ class RegisterController extends GetxController {
         .trim();
 
     if (token.isEmpty) {
-      // تسجيل ناجح لكن بدون توكن → اعمل Demo
-      await _registerWithDemoMode(
-        name: user['full_name']?.toString() ?? fallbackName,
-        email: user['email']?.toString() ?? fallbackEmail,
-        role: finalRole,
-      );
+      _showError('لم يتم استلام رمز المصادقة من الخادم');
       return;
     }
 
@@ -422,35 +366,6 @@ class RegisterController extends GetxController {
     _showSuccess('تم إنشاء حسابك بنجاح، مرحباً بك في مُنجز!');
     await Future.delayed(const Duration(milliseconds: 500));
     _navigateByRole(finalRole);
-  }
-
-  /// وضع Demo: تسجيل بدون خادم
-  Future<void> _registerWithDemoMode({
-    required String name,
-    required String email,
-    required String role,
-  }) async {
-    final demoToken = 'demo_token_${role}_${DateTime.now().millisecondsSinceEpoch}';
-
-    await LocalPreferences.saveAuth(
-      token: demoToken,
-      userId: 'demo_user_${DateTime.now().millisecondsSinceEpoch}',
-      name: name,
-      email: email,
-      role: role,
-    );
-
-    Get.snackbar(
-      'تم إنشاء الحساب ✓',
-      'وضع العرض التوضيحي — الخادم غير متصل، البيانات محلية مؤقتاً',
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: const Color(0xFF388E3C),
-      colorText: Colors.white,
-      duration: const Duration(seconds: 3),
-    );
-
-    await Future.delayed(const Duration(milliseconds: 500));
-    _navigateByRole(role);
   }
 
   /// توجيه المستخدم للوحة التحكم بحسب الدور
@@ -532,17 +447,10 @@ class PasswordRecoveryController extends GetxController {
 
   final isLoading = false.obs;
 
-  /// رمز OTP المُولَّد محلياً في وضع Demo (6 أرقام)
-  String? _demoOtp;
-
-  /// وقت انتهاء صلاحية الرمز (5 دقائق من الإرسال)
-  DateTime? _otpExpiry;
-
   // ── الخطوة 1: إرسال رمز OTP للبريد الإلكتروني ──
   Future<void> sendOtp() async {
     final email = emailController.text.trim();
 
-    // التحقق من صحة البريد الإلكتروني
     if (email.isEmpty) {
       _showWarning('الرجاء إدخال البريد الإلكتروني');
       return;
@@ -553,12 +461,8 @@ class PasswordRecoveryController extends GetxController {
     }
 
     isLoading.value = true;
-
     try {
-      // محاولة إرسال OTP عبر الـ API الحقيقي
       await _repo.sendOtp(email);
-
-      // نجح الإرسال الحقيقي
       Get.snackbar(
         'تم الإرسال ✓',
         'تم إرسال رمز التحقق إلى $email • يصلح لمدة 5 دقائق',
@@ -567,25 +471,12 @@ class PasswordRecoveryController extends GetxController {
         colorText: Colors.white,
         duration: const Duration(seconds: 4),
       );
+      currentStep.value = 2;
     } catch (_) {
-      // وضع Demo: توليد OTP محلي وإظهاره للمستخدم
-      _demoOtp = _generateDemoOtp();
-      _otpExpiry = DateTime.now().add(const Duration(minutes: 5));
-
-      Get.snackbar(
-        '📧 وضع التجريب — رمز OTP الخاص بك',
-        'رمز التحقق: $_demoOtp  (يصلح 5 دقائق)\n[الخادم غير متصل — رمز تجريبي فقط]',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: const Color(0xFF1565C0),
-        colorText: Colors.white,
-        duration: const Duration(seconds: 10),
-        isDismissible: false,
-      );
+      _showError('تعذر إرسال رمز التحقق، يرجى التأكد من الاتصال بالخادم');
+    } finally {
+      isLoading.value = false;
     }
-
-    isLoading.value = false;
-    // الانتقال للخطوة 2 بعد الإرسال
-    currentStep.value = 2;
   }
 
   // ── الخطوة 2: التحقق من رمز OTP ──
@@ -598,42 +489,13 @@ class PasswordRecoveryController extends GetxController {
     }
 
     isLoading.value = true;
-
     try {
-      // محاولة التحقق عبر الـ API الحقيقي
       await _repo.verifyOtp(emailController.text.trim(), otp);
-      isLoading.value = false;
       currentStep.value = 3;
     } catch (_) {
-      // وضع Demo: مقارنة مع الرمز المُولَّد محلياً
-      if (_demoOtp != null) {
-        // التحقق من انتهاء الصلاحية
-        if (_otpExpiry != null && DateTime.now().isAfter(_otpExpiry!)) {
-          isLoading.value = false;
-          _showError('انتهت صلاحية الرمز، الرجاء إعادة الإرسال');
-          currentStep.value = 1;
-          return;
-        }
-        // مقارنة الرمز
-        if (otp == _demoOtp) {
-          isLoading.value = false;
-          Get.snackbar(
-            'رمز صحيح ✓',
-            'تم التحقق من هويتك بنجاح',
-            snackPosition: SnackPosition.BOTTOM,
-            backgroundColor: const Color(0xFF388E3C),
-            colorText: Colors.white,
-          );
-          currentStep.value = 3;
-        } else {
-          isLoading.value = false;
-          _showError('رمز التحقق غير صحيح، تأكد من الرمز المعروض في الإشعار الأزرق');
-        }
-      } else {
-        isLoading.value = false;
-        _showError('حدث خطأ في التحقق، أعد إرسال الرمز مجدداً');
-        currentStep.value = 1;
-      }
+      _showError('رمز التحقق غير صحيح أو منتهي الصلاحية');
+    } finally {
+      isLoading.value = false;
     }
   }
 
@@ -656,31 +518,27 @@ class PasswordRecoveryController extends GetxController {
     }
 
     isLoading.value = true;
-
     try {
-      // محاولة إعادة الضبط عبر الـ API الحقيقي
       await _repo.resetPasswordWithOtp(
         emailController.text.trim(),
         otpController.text.trim(),
         newPassword,
       );
+      Get.snackbar(
+        'تمت الاستعادة بنجاح ✓',
+        'تمت استعادة كلمة المرور، يمكنك تسجيل الدخول الآن',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: const Color(0xFF388E3C),
+        colorText: Colors.white,
+        duration: const Duration(seconds: 3),
+      );
+      await Future.delayed(const Duration(milliseconds: 500));
+      Get.offAllNamed(RouteNames.login);
     } catch (_) {
-      // وضع Demo: نجاح تلقائي (لا توجد قاعدة بيانات)
+      _showError('تعذر تحديث كلمة المرور، يرجى المحاولة مجدداً');
+    } finally {
+      isLoading.value = false;
     }
-
-    isLoading.value = false;
-
-    Get.snackbar(
-      'تمت الاستعادة بنجاح ✓',
-      'تمت استعادة كلمة المرور، يمكنك تسجيل الدخول الآن',
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: const Color(0xFF388E3C),
-      colorText: Colors.white,
-      duration: const Duration(seconds: 3),
-    );
-
-    await Future.delayed(const Duration(milliseconds: 500));
-    Get.offAllNamed(RouteNames.login);
   }
 
   /// إعادة إرسال الرمز
@@ -688,14 +546,6 @@ class PasswordRecoveryController extends GetxController {
     otpController.clear();
     currentStep.value = 1;
     await sendOtp();
-  }
-
-  /// توليد رمز OTP تجريبي من 6 أرقام
-  String _generateDemoOtp() {
-    final now = DateTime.now();
-    // رمز حتمي مبني على الوقت — يتغير كل 5 دقائق
-    final seed = (now.millisecondsSinceEpoch ~/ 300000) % 900000 + 100000;
-    return seed.toString();
   }
 
   void _showWarning(String message) {
